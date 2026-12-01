@@ -93,15 +93,16 @@ export const PORTAL_DOORS: DoorPortalConfig[] = [
 
 /**
  * DOOR MOTION TOKENS: change these to tune how the doors feel.
- * - EASE_OPEN: soft start, long gentle settle (door swings open)
- * - EASE_CLOSE: calmer, slightly quicker return
+ * - EASE_OPEN: soft spring. The door overshoots a touch, then settles (the "cute" part).
+ *   For a calmer door use 'cubic-bezier(0.32, 0.72, 0, 1)'.
+ * - EASE_CLOSE: gentle, slightly quicker return
  */
-const EASE_OPEN = 'cubic-bezier(0.32, 0.72, 0, 1)';
-const EASE_CLOSE = 'cubic-bezier(0.4, 0, 0.2, 1)';
-const SWING_OPEN_MS = 720;
-const SWING_CLOSE_MS = 520;
-const SWING_ENTER_MS = 600;
-const ENTER_DELAY_MS = 620; // time before navigating, so the full swing and bloom can play
+const EASE_OPEN = 'cubic-bezier(0.34, 1.45, 0.64, 1)';
+const EASE_CLOSE = 'cubic-bezier(0.45, 0, 0.2, 1)';
+const SWING_OPEN_MS = 850;
+const SWING_CLOSE_MS = 560;
+const SWING_ENTER_MS = 650;
+const ENTER_DELAY_MS = 680; // time before navigating, so the full swing and bloom can play
 const TILT_MAX_DEG = 6; // max mouse-parallax tilt
 const TILT_SMOOTHING = 0.1; // 0-1, lower = floatier
 const HOVER_LEAVE_DELAY_MS = 90; // hover-intent: stops flicker when crossing door / label edges
@@ -229,6 +230,44 @@ function DoorInteriorPreview({
   );
 }
 
+/** Tiny twinkling stars that float up from the doorway when a door opens (pure decoration). */
+function DoorSparkles({ color }: { color: string }) {
+  const stars = [
+    { left: '6%', top: '14%', size: 15, delay: 0 },
+    { left: '90%', top: '6%', size: 12, delay: 130 },
+    { left: '97%', top: '40%', size: 9, delay: 260 },
+    { left: '0%', top: '38%', size: 10, delay: 190 },
+  ];
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none absolute left-1/2 top-0 z-30 h-[340px] w-full max-w-[264px] -translate-x-1/2 sm:h-[368px]"
+    >
+      {stars.map((s, i) => (
+        <span
+          key={i}
+          className="absolute block"
+          style={{
+            left: s.left,
+            top: s.top,
+            width: s.size,
+            height: s.size,
+            animation: `nmd-sparkle 1500ms ease-out ${s.delay}ms both`,
+            filter: `drop-shadow(0 0 4px ${color})`,
+          }}
+        >
+          <svg viewBox="0 0 24 24" width={s.size} height={s.size}>
+            <path
+              d="M12 0C13 8 16 11 24 12C16 13 13 16 12 24C11 16 8 13 0 12C8 11 11 8 12 0Z"
+              fill={color}
+            />
+          </svg>
+        </span>
+      ))}
+    </div>
+  );
+}
+
 function Interactive3DDoorCard({
   portal,
   doorIndex,
@@ -266,11 +305,11 @@ function Interactive3DDoorCard({
 }) {
   const { soundEnabled } = useNurseMate();
   const [handleHovered, setHandleHovered] = useState(false);
+  const [peekDone, setPeekDone] = useState(false);
   const lastTouchRef = useRef(false);
 
   // Mouse parallax runs outside React state: pointer moves set a target, and a requestAnimationFrame
   // loop eases the current values toward it and writes CSS variables (--rx --ry --sx --sy) directly.
-  // Result: no re-renders while moving, and the tilt glides instead of jittering.
   const tiltRef = useRef<HTMLDivElement | null>(null);
   const tiltTarget = useRef({ rx: 0, ry: 0, sx: 0, sy: 0 });
   const tiltCurrent = useRef({ rx: 0, ry: 0, sx: 0, sy: 0 });
@@ -349,9 +388,12 @@ function Interactive3DDoorCard({
     onActivateDoor(usedTouch);
   };
 
+  const accent = portal.accentHex;
+  const showPeek = knockTriggered && !peekDone && !isOpen && !prefersReducedMotion;
+
   return (
     <div
-      className="relative flex min-w-[78vw] snap-center flex-col items-center sm:min-w-0"
+      className="relative flex w-full flex-col items-center"
       style={{
         opacity: siblingDimmed ? 0.6 : 1,
         transform: prefersReducedMotion
@@ -359,9 +401,9 @@ function Interactive3DDoorCard({
           : isEntering
             ? 'scale(1.16) translateY(-10px)'
             : isDirectHover
-              ? 'scale(1.035) translateY(-6px)'
+              ? 'scale(1.04) translateY(-8px)'
               : isSoftCardHover
-                ? 'scale(1.015) translateY(-3px)'
+                ? 'scale(1.02) translateY(-4px)'
                 : siblingDimmed
                   ? 'scale(0.97)'
                   : 'scale(1)',
@@ -371,7 +413,9 @@ function Interactive3DDoorCard({
           : `transform ${isOpen ? SWING_OPEN_MS : SWING_CLOSE_MS}ms ${isOpen ? EASE_OPEN : EASE_CLOSE}, opacity 420ms ease`,
       }}
     >
-      {/* DARK GLASSY ARCHITECTURAL NICHE + DOORFRAME */}
+      {isOpen && !isEntering && !prefersReducedMotion ? <DoorSparkles color={accent} /> : null}
+
+      {/* SOFT ARCHED DOORWAY NICHE + FRAME */}
       <div
         className="relative flex w-full max-w-[264px] flex-col items-center"
         style={{
@@ -379,18 +423,19 @@ function Interactive3DDoorCard({
           transformStyle: 'preserve-3d',
         }}
       >
-        {/* Subtle glassy dark wall niche backing behind the architectural doorframe */}
+        {/* Glassy arched wall niche backing behind the doorframe */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -inset-x-3 -top-3 bottom-0 rounded-t-2xl border border-white/[0.08] bg-gradient-to-b from-white/[0.045] via-white/[0.015] to-transparent shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+          className="pointer-events-none absolute -inset-x-3 -top-3 bottom-0 rounded-t-[96px] border border-white/[0.08] bg-gradient-to-b from-white/[0.05] via-white/[0.015] to-transparent"
           style={{
             boxShadow: isOpen
-              ? `inset 0 1px 0 rgba(255,255,255,0.12), 0 0 38px -8px ${portal.glowColor}`
+              ? `inset 0 1px 0 rgba(255,255,255,0.12), 0 0 44px -8px ${portal.glowColor}`
               : 'inset 0 1px 0 rgba(255,255,255,0.06)',
+            transition: `box-shadow ${isOpen ? SWING_OPEN_MS : SWING_CLOSE_MS}ms ease`,
           }}
         />
 
-        {/* Whole doorway assembly tilting subtly toward mouse cursor (max ±6.5deg) */}
+        {/* Whole doorway assembly tilting subtly toward the mouse cursor */}
         <div
           ref={tiltRef}
           className="relative w-full"
@@ -402,7 +447,7 @@ function Interactive3DDoorCard({
             willChange: prefersReducedMotion ? undefined : 'transform',
           }}
         >
-          {/* Architectural Header Lintel + Side Jambs Framing Equal-Height Door — Hover Trigger Strictly On Door Frame/Panel */}
+          {/* Arched doorframe: hover trigger lives on the frame and door panel */}
           <div
             onPointerMove={handlePointerMove}
             onMouseEnter={() => {
@@ -414,19 +459,19 @@ function Interactive3DDoorCard({
               resetParallax();
               onHoverZoneChange('none');
             }}
-            className="relative rounded-t-lg border border-white/15 bg-gradient-to-b from-[#232730] via-[#181B22] to-[#111419] p-[7px] pb-0 shadow-[0_26px_55px_rgba(0,0,0,0.75)]"
+            className="relative rounded-t-[80px] border border-white/15 bg-gradient-to-b from-[#262A35] via-[#1A1D25] to-[#12151B] p-[7px] pb-0 shadow-[0_26px_55px_rgba(0,0,0,0.7)]"
           >
-            {/* Top Architectural Transom / Lintel Accent Line */}
+            {/* Small accent keystone at the top of the arch */}
             <div
               aria-hidden="true"
-              className="mx-auto mb-[5px] h-[2px] w-2/3 rounded-full opacity-55 transition-opacity duration-300"
+              className="mx-auto mb-[5px] h-[3px] w-10 rounded-full"
               style={{
-                backgroundColor: portal.accentHex,
-                opacity: isOpen ? 0.95 : 0.35,
+                backgroundColor: accent,
+                opacity: isOpen ? 0.95 : 0.4,
+                transition: 'opacity 400ms ease',
               }}
             />
 
-            {/* Clickable 3D Door Aperture — equal height across all 4 doors, zero clipping */}
             <button
               type="button"
               onPointerDown={(e) => {
@@ -442,9 +487,9 @@ function Interactive3DDoorCard({
                   ? 'Door is ajar. Tap again to enter.'
                   : `Activate to open and enter ${portal.destinationLabel}.`
               }`}
-              className="group relative block h-[340px] w-full overflow-hidden rounded-t-[3px] border border-white/10 bg-[#07090D] text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8F23A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0A0C10] sm:h-[368px]"
+              className="group relative block h-[340px] w-full overflow-hidden rounded-t-[72px] border border-white/10 bg-[#07090D] text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8F23A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0A0C10] sm:h-[368px]"
             >
-              {/* Inner CSS 3D Stage (preserve-3d lives on this child so outer overflow-hidden never flattens 3D) */}
+              {/* Inner CSS 3D stage (preserve-3d lives here so overflow-hidden never flattens it) */}
               <div
                 className="relative h-full w-full"
                 style={{
@@ -452,7 +497,7 @@ function Interactive3DDoorCard({
                   transformStyle: 'preserve-3d',
                 }}
               >
-                {/* BACK CHAMBER RECESSED AT Z=-235px (so inward 100deg swing stays cleanly in front) */}
+                {/* BACK CHAMBER recessed so the swing stays cleanly in front */}
                 <div
                   className="pointer-events-none absolute inset-0 flex flex-col justify-between p-3"
                   style={{
@@ -460,10 +505,10 @@ function Interactive3DDoorCard({
                       ? 'translateZ(-235px) scale(1.24)'
                       : 'translateZ(-235px) scale(1.196)',
                     background: `radial-gradient(circle at 75% 48%, ${portal.glowColor} 0%, #0E131B 58%, #06080B 100%)`,
-                    transition: `transform ${SWING_OPEN_MS}ms ${EASE_OPEN}`,
+                    transition: `transform ${SWING_OPEN_MS}ms ${EASE_CLOSE}`,
                   }}
                 >
-                  {/* Warm accent light shining into doorway gap */}
+                  {/* Warm accent light shining into the doorway gap */}
                   <div
                     aria-hidden="true"
                     className="pointer-events-none absolute inset-y-0 right-0 w-24 opacity-0 transition-opacity duration-500"
@@ -473,115 +518,114 @@ function Interactive3DDoorCard({
                     }}
                   />
 
-                  {/* Dynamic shadow curtain across interior */}
+                  {/* Shadow curtain across interior */}
                   <div
                     aria-hidden="true"
                     className="pointer-events-none absolute inset-0 bg-gradient-to-r from-black/75 via-black/35 to-transparent transition-opacity duration-500"
                     style={{ opacity: isEntering ? 0.1 : isOpen ? 0.42 : 0.92 }}
                   />
 
-                  {/* World Preview Silhouette revealed inside gap */}
+                  {/* World preview revealed inside the gap */}
                   <DoorInteriorPreview portal={portal} visible={isOpen} />
                 </div>
 
-                {/* 3 METALLIC HINGES ON LEFT EDGE */}
-                {(['top-[13%]', 'top-1/2 -translate-y-1/2', 'bottom-[13%]'] as const).map(
+                {/* 3 SOFT HINGES ON LEFT EDGE (top one sits below the arch curve) */}
+                {(['top-[22%]', 'top-1/2 -translate-y-1/2', 'bottom-[13%]'] as const).map(
                   (posClass, hIdx) => (
                     <span
                       key={hIdx}
                       aria-hidden="true"
-                      className={`pointer-events-none absolute left-0 ${posClass} z-30 h-5 w-[6px] -translate-x-[1px] rounded-r-[2px] border border-[#22252A] bg-gradient-to-b from-[#E2E4E9] via-[#9EA4B0] to-[#6B7280] shadow-sm`}
+                      className={`pointer-events-none absolute left-0 ${posClass} z-30 h-5 w-[6px] -translate-x-[1px] rounded-r-full border border-[#22252A] bg-gradient-to-b from-[#E2E4E9] via-[#9EA4B0] to-[#6B7280] shadow-sm`}
                     />
                   ),
                 )}
 
-                {/* REALISTIC 3D PANELLED DOOR LEAF — Hinged on Left Edge */}
+                {/* ARCHED DOOR LEAF, hinged on the left edge */}
                 <div
                   aria-hidden="true"
-                  className={`absolute inset-0 z-20 flex flex-col justify-between border-r border-[#BFB8A9] p-3.5 text-[#11151C] ${
-                    knockTriggered && !isOpen && !prefersReducedMotion ? 'nm-door-knock' : ''
+                  onAnimationEnd={(e) => {
+                    if (e.target === e.currentTarget && e.animationName === 'nmd-peek') {
+                      setPeekDone(true);
+                    }
+                  }}
+                  className={`absolute inset-0 z-20 flex flex-col justify-between rounded-t-[72px] border-r border-[#E6DCC8] p-3.5 text-[#11151C] ${
+                    showPeek ? 'nmd-peek' : ''
                   }`}
                   style={{
                     transformOrigin: 'left center',
                     transformStyle: 'preserve-3d',
-                    animationDelay:
-                      knockTriggered && !isOpen ? `${doorIndex * 220}ms` : undefined,
+                    animationDelay: showPeek ? `${doorIndex * 180}ms` : undefined,
                     transform: prefersReducedMotion
                       ? isOpen
                         ? 'translate3d(-84%, 0, 0)'
                         : 'translate3d(0, 0, 0)'
                       : `rotateY(${swingDeg}deg)`,
-                    // Opens with a long soft settle, closes a little quicker and calmer
+                    // Opens with a soft springy settle, closes a little quicker and calmer
                     transition: isEntering
-                      ? `transform ${SWING_ENTER_MS}ms ${EASE_OPEN}, box-shadow ${SWING_ENTER_MS}ms ${EASE_OPEN}`
+                      ? `transform ${SWING_ENTER_MS}ms ${EASE_OPEN}, box-shadow ${SWING_ENTER_MS}ms ease`
                       : isOpen
-                        ? `transform ${SWING_OPEN_MS}ms ${EASE_OPEN}, box-shadow ${SWING_OPEN_MS}ms ${EASE_OPEN}`
-                        : `transform ${SWING_CLOSE_MS}ms ${EASE_CLOSE}, box-shadow ${SWING_CLOSE_MS}ms ${EASE_CLOSE}`,
+                        ? `transform ${SWING_OPEN_MS}ms ${EASE_OPEN}, box-shadow ${SWING_OPEN_MS}ms ease`
+                        : `transform ${SWING_CLOSE_MS}ms ${EASE_CLOSE}, box-shadow ${SWING_CLOSE_MS}ms ease`,
                     willChange: prefersReducedMotion ? undefined : 'transform',
-                    backgroundImage: [
-                      'repeating-linear-gradient(90deg, rgba(17,21,28,0.018) 0px, rgba(17,21,28,0.018) 1px, transparent 1px, transparent 5px)',
-                      'linear-gradient(165deg, #FAF8F3 0%, #EFECE3 54%, #E3DDD0 100%)',
-                    ].join(', '),
+                    backgroundImage: `linear-gradient(165deg, #FFFEFB 0%, #FCF7EE 52%, ${accent}33 135%)`,
                     boxShadow: isEntering
-                      ? '14px 0 34px rgba(0,0,0,0.62), inset -12px 0 26px rgba(0,0,0,0.22)'
+                      ? '14px 0 34px rgba(0,0,0,0.6), inset -12px 0 26px rgba(0,0,0,0.2)'
                       : isOpen
-                        ? '10px 0 24px rgba(0,0,0,0.48), inset -8px 0 18px rgba(0,0,0,0.16)'
-                        : '0 0 14px rgba(0,0,0,0.26), inset -2px 0 6px rgba(0,0,0,0.08)',
+                        ? '10px 0 24px rgba(0,0,0,0.45), inset -8px 0 18px rgba(0,0,0,0.14)'
+                        : '0 0 14px rgba(0,0,0,0.22), inset -2px 0 6px rgba(0,0,0,0.06)',
                   }}
                 >
-                  {/* Subtle lighting shift across angled leaf as it opens inward */}
+                  {/* Lighting shift across the angled leaf as it opens */}
                   <div
-                    className="pointer-events-none absolute inset-0 bg-gradient-to-r from-black/22 via-black/6 to-transparent transition-opacity duration-500"
+                    className="pointer-events-none absolute inset-0 rounded-t-[72px] bg-gradient-to-r from-black/20 via-black/5 to-transparent transition-opacity duration-500"
                     style={{ opacity: isEntering ? 1 : isOpen ? 0.45 : 0 }}
                   />
 
-                  {/* TOP BAR: Glowing Number Plate (01–04) + Pulsing Accent Status Light */}
-                  <div className="relative z-10 flex items-center justify-between">
+                  {/* TOP: centered number pill + pulsing status light (sits clear of the arch curve) */}
+                  <div className="relative z-10 flex items-center justify-center gap-2 pt-1">
                     <span
-                      className="inline-flex h-6 min-w-[32px] items-center justify-center rounded border px-1.5 font-mono-data text-[11px] font-bold text-[#FFFFFF] tabular-nums shadow-sm"
+                      className="inline-flex h-6 min-w-[34px] items-center justify-center rounded-full border px-2 font-mono-data text-[11px] font-bold text-[#FFFFFF] tabular-nums shadow-sm"
                       style={{
                         backgroundColor: '#12161E',
-                        borderColor: `${portal.accentHex}66`,
+                        borderColor: `${accent}66`,
                         boxShadow: `0 0 12px -2px ${portal.glowColor}`,
                       }}
                     >
                       {portal.index}
                     </span>
 
-                    {/* Gently pulsing accent LED status indicator */}
                     <span className="relative flex h-3 w-3 items-center justify-center">
                       <span
                         className="absolute h-3.5 w-3.5 rounded-full opacity-60 animate-ping"
-                        style={{ backgroundColor: portal.accentHex }}
+                        style={{ backgroundColor: accent }}
                       />
                       <span
                         className="relative h-2.5 w-2.5 rounded-full border border-black/25"
                         style={{
-                          backgroundColor: portal.accentHex,
-                          boxShadow: `0 0 8px ${portal.accentHex}`,
+                          backgroundColor: accent,
+                          boxShadow: `0 0 8px ${accent}`,
                         }}
                       />
                     </span>
                   </div>
 
-                  {/* UPPER BEVELED INSET PANEL WITH THIN ACCENT TRIM LINE */}
+                  {/* ARCHED INSET PANEL: icon, title, subtitle, knob, cue (all centered) */}
                   <div
-                    className="relative z-10 my-2.5 flex flex-1 flex-col justify-between rounded-[3px] border border-[#C9C1B2] bg-gradient-to-b from-[#FDFCF9] to-[#F3EFE6] p-3"
+                    className="relative z-10 mb-2.5 mt-2 flex flex-1 flex-col items-center justify-between rounded-t-[56px] rounded-b-[18px] border bg-gradient-to-b from-[#FFFFFF] to-[#F7F1E4] px-3 pb-3 pt-5 text-center"
                     style={{
+                      borderColor: `${accent}55`,
                       boxShadow:
-                        'inset 0 2px 5px rgba(17,21,28,0.09), inset 0 -1px 0 rgba(255,255,255,0.9), 0 1px 0 rgba(255,255,255,0.75)',
+                        'inset 0 2px 6px rgba(17,21,28,0.06), inset 0 -1px 0 rgba(255,255,255,0.9), 0 1px 0 rgba(255,255,255,0.8)',
                     }}
                   >
-                    {/* Thin architectural accent trim rule framing upper molding */}
                     <div
-                      className="pointer-events-none absolute inset-[5px] rounded-[2px] border opacity-55"
-                      style={{ borderColor: portal.accentHex }}
+                      className="pointer-events-none absolute inset-[5px] rounded-t-[51px] rounded-b-[13px] border opacity-50"
+                      style={{ borderColor: accent }}
                     />
 
-                    {/* Line Icon + Title + Subtitle */}
-                    <div className="relative z-10">
-                      <div className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-[#12161E] shadow-sm">
-                        <DoorLineIcon icon={portal.icon} color={portal.accentHex} />
+                    <div className="relative z-10 flex flex-col items-center">
+                      <div className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#12161E] shadow-sm">
+                        <DoorLineIcon icon={portal.icon} color={accent} />
                       </div>
                       <p className="mt-2 font-display text-[17px] font-bold leading-snug text-[#11151C]">
                         {portal.name}
@@ -591,108 +635,91 @@ function Interactive3DDoorCard({
                       </p>
                     </div>
 
-                    {/* REALISTIC BRASS METALLIC LEVER HANDLE WITH KEYHOLE PLATE */}
-                    <div className="relative z-10 my-auto flex items-center justify-end py-2">
+                    {/* ROUND BRASS KNOB: bounces and tilts when you reach for it */}
+                    <div className="relative z-10 my-auto flex w-full items-center justify-end py-2">
                       <div
                         onMouseEnter={() => setHandleHovered(true)}
                         onMouseLeave={() => setHandleHovered(false)}
-                        className="relative flex items-center pr-0.5 pointer-events-auto"
+                        className="pointer-events-auto relative flex items-center justify-center pr-0.5"
                         style={{
                           transform:
                             'translate3d(calc(var(--sx, 0) * 0.25px), calc(var(--sy, 0) * 0.2px), 8px)',
                         }}
                       >
-                        {/* Sculpted Brass Escutcheon Backplate + Keyhole */}
-                        <div
-                          className="relative flex h-12 w-4 flex-col items-center justify-between rounded-[3px] border border-[#7C6223]/55 py-1.5"
+                        <span
+                          aria-hidden="true"
+                          className="absolute h-9 w-9 rounded-full border border-[#C8A145]/30 bg-[#C8A145]/10"
+                        />
+                        <span
+                          className="relative block h-6 w-6 rounded-full border border-[#7C6223]/40"
                           style={{
                             background:
-                              'linear-gradient(180deg, #F3DC92 0%, #C8A145 55%, #8D6E26 100%)',
+                              'radial-gradient(circle at 32% 28%, #FFF6D6 0%, #F0CF74 38%, #C8A145 72%, #8D6E26 100%)',
                             boxShadow:
-                              'calc(-2px + var(--sx, 0) * 0.2px) 2px 6px rgba(0,0,0,0.28), inset 0 1px 0 rgba(255,255,255,0.65)',
+                              '0 3px 6px rgba(0,0,0,0.25), inset 0 1px 0 rgba(255,255,255,0.7)',
+                            transform: isEntering
+                              ? 'scale(1.22) rotate(-24deg)'
+                              : handleHovered
+                                ? 'scale(1.18) rotate(-14deg)'
+                                : isOpen
+                                  ? 'scale(1.08) rotate(-6deg)'
+                                  : 'scale(1)',
+                            transition: `transform 420ms ${EASE_OPEN}`,
                           }}
                         >
-                          {/* Handle collar mount */}
-                          <span className="h-3 w-3 rounded-full border border-[#6E551B] bg-gradient-to-br from-[#F7E5A8] to-[#9E7D2E] shadow-sm" />
-                          {/* Keyhole aperture */}
-                          <span className="flex flex-col items-center">
-                            <span className="h-1 w-1 rounded-full bg-[#241B08]" />
-                            <span className="-mt-[1px] h-1.5 w-[2px] rounded-b-sm bg-[#241B08]" />
-                          </span>
-                        </div>
-
-                        {/* Horizontal Metallic Lever Rotating Downward on Handle Hover / Door Entry */}
-                        <div
-                          className="pointer-events-none absolute right-[10px] top-[7px] h-2 w-9 rounded-full border border-[#74591D]/65"
-                          style={{
-                            transformOrigin: 'calc(100% - 4px) center',
-                            transform: isEntering
-                              ? 'rotate(-24deg)'
-                              : handleHovered
-                                ? 'rotate(-20deg)'
-                                : isOpen
-                                  ? 'rotate(-10deg)'
-                                  : 'rotate(0deg)',
-                            background:
-                              'linear-gradient(180deg, #FAEBBA 0%, #D1AC52 55%, #967527 100%)',
-                            boxShadow: '0 2px 4px rgba(0,0,0,0.32), inset 0 1px 0 rgba(255,255,255,0.7)',
-                            transition: 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)',
-                          }}
-                        />
+                          <span className="absolute left-[5px] top-[4px] h-[5px] w-[7px] -rotate-[30deg] rounded-full bg-white/70" />
+                        </span>
                       </div>
                     </div>
 
-                    {/* "Open door ->" cue sliding smoothly forward when handle is hovered */}
+                    {/* "Open door" cue nudges forward when the knob is hovered */}
                     <p
-                      className="relative z-10 text-[11px] font-bold text-[#11151C] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                      className="relative z-10 text-[11px] font-bold text-[#11151C]"
                       style={{
                         transform: isEntering
-                          ? 'translate3d(6px, 0, 0)'
+                          ? 'translate3d(0, -2px, 0)'
                           : handleHovered
-                            ? 'translate3d(5px, 0, 0)'
-                            : isOpen
-                              ? 'translate3d(2px, 0, 0)'
-                              : 'translate3d(0, 0, 0)',
+                            ? 'translate3d(0, -2px, 0)'
+                            : 'translate3d(0, 0, 0)',
+                        transition: `transform 360ms ${EASE_OPEN}`,
                       }}
                     >
                       {isEntering ? 'Entering…' : isTouchOpened ? 'Tap again →' : 'Open door →'}
                     </p>
                   </div>
 
-                  {/* LOWER BEVELED ARCHITECTURAL KICK PANEL */}
+                  {/* LOWER ROUNDED KICK PANEL */}
                   <div
-                    className="relative z-10 h-11 rounded-[3px] border border-[#C9C1B2] bg-gradient-to-b from-[#EDE9DF] to-[#E2DDD0]"
+                    className="relative z-10 h-11 rounded-[14px] border border-[#E6DCC8] bg-gradient-to-b from-[#F7F1E4] to-[#EFE7D6]"
                     style={{
                       boxShadow:
-                        'inset 0 2px 5px rgba(17,21,28,0.08), inset 0 -1px 0 rgba(255,255,255,0.85), 0 1px 0 rgba(255,255,255,0.7)',
+                        'inset 0 2px 5px rgba(17,21,28,0.06), inset 0 -1px 0 rgba(255,255,255,0.85), 0 1px 0 rgba(255,255,255,0.7)',
                     }}
                   >
                     <div
-                      className="pointer-events-none absolute inset-[4px] rounded-[2px] border opacity-35"
-                      style={{ borderColor: portal.accentHex }}
+                      className="pointer-events-none absolute inset-[4px] rounded-[10px] border opacity-35"
+                      style={{ borderColor: accent }}
                     />
                   </div>
                 </div>
               </div>
             </button>
 
-            {/* Architectural Dark Threshold Sill */}
+            {/* Threshold sill */}
             <div className="relative h-[8px] w-full rounded-b-[2px] border-t border-white/15 bg-gradient-to-r from-[#1A1E26] via-[#2B313D] to-[#1A1E26]" />
           </div>
 
-          {/* SUBTLE REFLECTIVE FLOOR + ACCENT LIGHT SPILL UNDERNEATH EACH DOOR */}
+          {/* REFLECTIVE FLOOR + ACCENT LIGHT SPILL */}
           <div className="relative h-8 w-full overflow-hidden">
-            {/* Soft accent light spilling out from under threshold */}
             <div
               aria-hidden="true"
               className="pointer-events-none absolute left-1/2 top-0 h-6 w-[88%] -translate-x-1/2 rounded-full blur-md transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
               style={{
-                background: `radial-gradient(ellipse at center, ${portal.accentHex} 0%, transparent 72%)`,
+                background: `radial-gradient(ellipse at center, ${accent} 0%, transparent 72%)`,
                 opacity: isEntering ? 0.95 : isOpen ? 0.65 : 0.22,
                 transform: isOpen ? 'scale(1.12, 1.1)' : 'scale(0.95, 0.9)',
               }}
             />
-            {/* Mirrored subtle door silhouette reflection on floor */}
             <div
               aria-hidden="true"
               className="pointer-events-none mx-auto h-6 w-[92%] opacity-25 transition-opacity duration-500"
@@ -706,7 +733,7 @@ function Interactive3DDoorCard({
         </div>
       </div>
 
-      {/* CLEARLY SEPARATED DOOR LABEL CARD UNDERNEATH (SOFTLY OPENS DOOR AJAR ON HOVER) */}
+      {/* LABEL CARD UNDERNEATH (softly opens the door ajar on hover) */}
       <button
         type="button"
         onMouseEnter={() => {
@@ -716,12 +743,12 @@ function Interactive3DDoorCard({
         onClick={onSelectPlinth}
         disabled={interactionLocked && !isEntering}
         aria-label={`Select ${portal.name} — ${portal.subtitle}`}
-        className="mt-1 flex w-full max-w-[264px] flex-col items-start rounded-xl border px-4 py-3 text-left transition-all duration-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8F23A]"
+        className="mt-1 flex w-full max-w-[264px] cursor-pointer flex-col items-start rounded-2xl border px-4 py-3 text-left transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8F23A]"
         style={{
           borderColor: isOpen
-            ? portal.accentHex
+            ? accent
             : isSpotlighted
-              ? `${portal.accentHex}55`
+              ? `${accent}55`
               : 'rgba(255,255,255,0.12)',
           backgroundColor: isOpen
             ? 'rgba(255,255,255,0.075)'
@@ -734,7 +761,7 @@ function Interactive3DDoorCard({
         <div className="flex w-full items-center justify-between">
           <span
             className="font-mono-data text-xs font-bold tracking-wider tabular-nums"
-            style={{ color: portal.accentHex }}
+            style={{ color: accent }}
           >
             DOOR {portal.index}
           </span>
@@ -762,6 +789,7 @@ export function PortalDoorsSection({
 }) {
   const { prefersReducedMotion, soundEnabled } = useNurseMate();
   const sectionRef = useRef<HTMLElement | null>(null);
+  const corridorRef = useRef<HTMLDivElement | null>(null);
   const entryTimerRef = useRef<number | null>(null);
   const lockRef = useRef(false);
   const leaveTimerRef = useRef<number | null>(null);
@@ -781,29 +809,42 @@ export function PortalDoorsSection({
   const [touchOpenedDoor, setTouchOpenedDoor] = useState<PortalId | null>(null);
   const [enteringDoor, setEnteringDoor] = useState<PortalId | null>(null);
   const [knockTriggered, setKnockTriggered] = useState(false);
+  const [doorsIn, setDoorsIn] = useState<boolean>(prefersReducedMotion);
 
-  // Trigger subtle staggered knock animation once the doors section enters view
+  // SCROLL FLOW: heading words rise first (ScrollReveal), then the corridor panel fades up,
+  // then each door pops in one after another. Starts when the panel scrolls into view.
   useEffect(() => {
-    if (prefersReducedMotion || typeof IntersectionObserver === 'undefined') return;
-    const el = sectionRef.current;
-    if (!el) return;
-
+    if (prefersReducedMotion) {
+      setDoorsIn(true);
+      return;
+    }
+    const el = corridorRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      setDoorsIn(true);
+      return;
+    }
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
           if (entry.isIntersecting) {
-            setKnockTriggered(true);
+            setDoorsIn(true);
             observer.disconnect();
             break;
           }
         }
       },
-      { threshold: 0.25 },
+      { threshold: 0.15, rootMargin: '0px 0px -8% 0px' },
     );
-
     observer.observe(el);
     return () => observer.disconnect();
   }, [prefersReducedMotion]);
+
+  // Once the doors have popped in, each peeks open a crack once (a friendly "hello")
+  useEffect(() => {
+    if (!doorsIn || prefersReducedMotion) return;
+    const t = window.setTimeout(() => setKnockTriggered(true), 1700);
+    return () => window.clearTimeout(t);
+  }, [doorsIn, prefersReducedMotion]);
 
   useEffect(() => {
     return () => {
@@ -833,7 +874,7 @@ export function PortalDoorsSection({
       return;
     }
 
-    // 100deg full swing + doorway zoom + accent light-bloom transition before entering module
+    // Full swing + doorway zoom + accent light bloom before entering the module
     entryTimerRef.current = window.setTimeout(() => {
       onSelectPortal(portalId);
     }, ENTER_DELAY_MS);
@@ -872,6 +913,31 @@ export function PortalDoorsSection({
       id="portal-worlds"
       className="relative overflow-hidden border-t border-[#F6F3EC]/10 bg-[#0A0C10] px-6 pt-20 pb-24 md:px-12 md:pt-28 md:pb-28"
     >
+      {/* Keyframes for the doors live here so this file is self-contained */}
+      <style>{`
+        @keyframes nmd-peek {
+          0%, 100% { transform: rotateY(0deg); }
+          30% { transform: rotateY(9deg); }
+          48% { transform: rotateY(3deg); }
+          66% { transform: rotateY(6deg); }
+          84% { transform: rotateY(0deg); }
+        }
+        .nmd-peek { animation: nmd-peek 900ms cubic-bezier(0.34, 1.45, 0.64, 1) 1; }
+        @keyframes nmd-sparkle {
+          0% { opacity: 0; transform: translateY(6px) scale(0) rotate(0deg); }
+          35% { opacity: 1; transform: translateY(-4px) scale(1) rotate(25deg); }
+          100% { opacity: 0; transform: translateY(-22px) scale(0.4) rotate(70deg); }
+        }
+        @keyframes nmd-bloom-in {
+          from { opacity: 0; transform: scale(0.82); }
+          to { opacity: 0.96; transform: scale(1); }
+        }
+        .nmd-bloom-in { animation: nmd-bloom-in 560ms cubic-bezier(0.32, 0.72, 0, 1) 120ms both; }
+        @media (prefers-reduced-motion: reduce) {
+          .nmd-peek, .nmd-bloom-in { animation: none !important; }
+        }
+      `}</style>
+
       {/* Subtle architectural vignette */}
       <div
         aria-hidden="true"
@@ -882,11 +948,11 @@ export function PortalDoorsSection({
         }}
       />
 
-      {/* Fullscreen Light-Bloom Overlay when zooming through a clicked doorway */}
+      {/* Fullscreen light bloom when zooming through a clicked doorway */}
       {enteringConfig ? (
         <div
           aria-hidden="true"
-          className="nm-bloom-in pointer-events-none fixed inset-0 z-[72]"
+          className="nmd-bloom-in pointer-events-none fixed inset-0 z-[72]"
           style={{
             background: `radial-gradient(circle at center, #FFFFFF 0%, ${enteringConfig.accentHex} 28%, #060D09 78%)`,
           }}
@@ -894,10 +960,10 @@ export function PortalDoorsSection({
       ) : null}
 
       <div className="relative z-10 mx-auto max-w-[1440px]">
-        {/* Section Heading + Editorial Scroll Reveals */}
+        {/* Section heading: label, then words rising one by one, then the paragraph */}
         <div className="flex flex-col justify-between gap-6 pb-10 md:flex-row md:items-end">
           <div>
-            <ScrollReveal variant="heading" as="p" delay={0}>
+            <ScrollReveal variant="heading" as="p" delay={0} once>
               <span className="text-xs font-medium text-[#CBD5E1]">02 — The Four Portals</span>
             </ScrollReveal>
 
@@ -905,27 +971,35 @@ export function PortalDoorsSection({
               variant="heading"
               as="h2"
               wordByWord
-              delay={0.06}
-              wordStagger={0.045}
+              once
+              delay={0.08}
+              wordStagger={0.07}
               className="mt-2 font-display font-semibold tracking-tight text-[#FFFFFF]"
               style={{ fontSize: 'clamp(2rem, 3.8vw, 3.25rem)', textWrap: 'balance' }}
             >
-              OUR FOUR DOORS OF HELP
+              Our four doors of help
             </ScrollReveal>
           </div>
 
-          <ScrollReveal variant="paragraph" delay={0.28}>
+          <ScrollReveal variant="paragraph" delay={0.4} once>
             <span className="block max-w-sm text-sm text-[#CBD5E1]">
-              Hover any door to swing it open inside its frame and preview the world inside. Click
-              through the threshold to enter.
+              Hover any door to swing it open and peek inside. Click through the threshold to enter.
             </span>
           </ScrollReveal>
         </div>
 
-        {/* GLASSY DARK CORRIDOR PANEL */}
+        {/* GLASSY DARK CORRIDOR PANEL (fades up, then the doors pop in one by one) */}
         <div
           id="portal-corridor"
+          ref={corridorRef}
           className="relative rounded-3xl border border-white/[0.1] bg-gradient-to-b from-[#131720]/90 via-[#0E1117]/95 to-[#080A0E] px-4 pt-10 pb-8 shadow-[0_32px_90px_rgba(0,0,0,0.78)] backdrop-blur-sm sm:px-8"
+          style={{
+            opacity: doorsIn ? 1 : 0,
+            transform: doorsIn ? 'none' : 'translate3d(0, 32px, 0) scale(0.985)',
+            transition: prefersReducedMotion
+              ? 'none'
+              : 'opacity 800ms ease 250ms, transform 1000ms cubic-bezier(0.32, 0.72, 0, 1) 250ms',
+          }}
         >
           {/* Subtle top gallery glass sheen */}
           <div
@@ -942,24 +1016,56 @@ export function PortalDoorsSection({
           {/* Desktop 4-col · Tablet 2x2 · Mobile horizontal snap carousel */}
           <div className="relative z-10 -mx-4 flex snap-x snap-mandatory gap-5 overflow-x-auto px-6 pb-2 sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-8 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-4 lg:gap-6">
             {PORTAL_DOORS.map((portal, idx) => (
-              <Interactive3DDoorCard
+              <div
                 key={portal.id}
-                portal={portal}
-                doorIndex={idx}
-                hoverZone={hoveredDoor?.id === portal.id ? hoveredDoor.zone : 'none'}
-                anyHovered={hoveredDoor !== null}
-                isKeyboardFocused={keyboardFocusedDoor === portal.id}
-                isSpotlighted={focusedPortal === portal.id}
-                isEntering={enteringDoor === portal.id}
-                interactionLocked={enteringDoor !== null}
-                knockTriggered={knockTriggered}
-                prefersReducedMotion={prefersReducedMotion}
-                isTouchOpened={touchOpenedDoor === portal.id}
-                onHoverZoneChange={(zone) => {
-                  if (zone === 'card' || zone === 'door') {
-                    // Hover-intent: entering a door or its label cancels any pending close
-                    clearLeaveTimer();
-                    setHoveredDoor({ id: portal.id, zone });
+                className="min-w-[78vw] snap-center sm:min-w-0"
+                style={{
+                  opacity: doorsIn ? 1 : 0,
+                  transform: doorsIn ? 'none' : 'translate3d(0, 56px, 0) scale(0.9)',
+                  transition: prefersReducedMotion
+                    ? 'none'
+                    : `opacity 700ms ease ${550 + idx * 140}ms, transform 1000ms cubic-bezier(0.34, 1.45, 0.64, 1) ${550 + idx * 140}ms`,
+                }}
+              >
+                <Interactive3DDoorCard
+                  portal={portal}
+                  doorIndex={idx}
+                  hoverZone={hoveredDoor?.id === portal.id ? hoveredDoor.zone : 'none'}
+                  anyHovered={hoveredDoor !== null}
+                  isKeyboardFocused={keyboardFocusedDoor === portal.id}
+                  isSpotlighted={focusedPortal === portal.id}
+                  isEntering={enteringDoor === portal.id}
+                  interactionLocked={enteringDoor !== null}
+                  knockTriggered={knockTriggered}
+                  prefersReducedMotion={prefersReducedMotion}
+                  isTouchOpened={touchOpenedDoor === portal.id}
+                  onHoverZoneChange={(zone) => {
+                    if (zone === 'card' || zone === 'door') {
+                      // Hover-intent: entering a door or its label cancels any pending close
+                      clearLeaveTimer();
+                      setHoveredDoor({ id: portal.id, zone });
+                      onFocusPortal(portal.id);
+                      onActiveChoiceChange({
+                        label: portal.name,
+                        comment: DOOR_BOT_COMMENTS[portal.id],
+                        portalId: portal.id,
+                        accentHex: portal.accentHex,
+                      });
+                    } else {
+                      // Short grace period so crossing the gap between door and label doesn't flicker
+                      clearLeaveTimer();
+                      leaveTimerRef.current = window.setTimeout(() => {
+                        leaveTimerRef.current = null;
+                        if (lockRef.current) return;
+                        setHoveredDoor((prev) => (prev?.id === portal.id ? null : prev));
+                        onActiveChoiceChange(null);
+                      }, HOVER_LEAVE_DELAY_MS);
+                    }
+                  }}
+                  onFocusDoor={(e) => {
+                    if (e.currentTarget.matches(':focus-visible')) {
+                      setKeyboardFocusedDoor(portal.id);
+                    }
                     onFocusPortal(portal.id);
                     onActiveChoiceChange({
                       label: portal.name,
@@ -967,42 +1073,21 @@ export function PortalDoorsSection({
                       portalId: portal.id,
                       accentHex: portal.accentHex,
                     });
-                  } else {
-                    // Short grace period so crossing the gap between door and label doesn't flicker
-                    clearLeaveTimer();
-                    leaveTimerRef.current = window.setTimeout(() => {
-                      leaveTimerRef.current = null;
-                      if (lockRef.current) return;
-                      setHoveredDoor((prev) => (prev?.id === portal.id ? null : prev));
-                      onActiveChoiceChange(null);
-                    }, HOVER_LEAVE_DELAY_MS);
-                  }
-                }}
-                onFocusDoor={(e) => {
-                  if (e.currentTarget.matches(':focus-visible')) {
-                    setKeyboardFocusedDoor(portal.id);
-                  }
-                  onFocusPortal(portal.id);
-                  onActiveChoiceChange({
-                    label: portal.name,
-                    comment: DOOR_BOT_COMMENTS[portal.id],
-                    portalId: portal.id,
-                    accentHex: portal.accentHex,
-                  });
-                }}
-                onBlurDoor={() => {
-                  setKeyboardFocusedDoor((prev) => (prev === portal.id ? null : prev));
-                  onActiveChoiceChange(null);
-                }}
-                onActivateDoor={(viaTouchTap) => handleActivateDoor(portal.id, viaTouchTap)}
-                onSelectPlinth={() => triggerDoorEntry(portal.id)}
-              />
+                  }}
+                  onBlurDoor={() => {
+                    setKeyboardFocusedDoor((prev) => (prev === portal.id ? null : prev));
+                    onActiveChoiceChange(null);
+                  }}
+                  onActivateDoor={(viaTouchTap) => handleActivateDoor(portal.id, viaTouchTap)}
+                  onSelectPlinth={() => triggerDoorEntry(portal.id)}
+                />
+              </div>
             ))}
           </div>
         </div>
 
         {/* Active Door Details Caption Bar */}
-        <ScrollReveal variant="block" delay={0.14} className="mt-8">
+        <ScrollReveal variant="block" delay={0.14} once className="mt-8">
           <div
             onMouseEnter={() =>
               onActiveChoiceChange({
