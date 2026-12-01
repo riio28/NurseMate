@@ -77,7 +77,7 @@ function mapGeminiError(err: unknown, fallbackMessage: string): GeminiServiceErr
   if (err instanceof GeminiServiceError) return err;
   if (err instanceof Error && err.message === 'GEMINI_KEY_MISSING') {
     return new GeminiServiceError(
-      'Gemini API key is not configured in Settings > Secrets yet.',
+      'Gemini API key is not configured in your Vercel project Environment Variables yet.',
       503,
       'GEMINI_KEY_MISSING',
     );
@@ -86,14 +86,14 @@ function mapGeminiError(err: unknown, fallbackMessage: string): GeminiServiceErr
 
   if (status === 403 || status === 400 || /PERMISSION_DENIED|API_KEY_INVALID|API key/i.test(message)) {
     return new GeminiServiceError(
-      'Gemini API key could not be verified. Please check your key in Settings > Secrets.',
+      'Gemini API key could not be verified. Please check GEMINI_API_KEY in your Vercel project Environment Variables.',
       status === 400 ? 400 : 403,
       'API_KEY_INVALID',
     );
   }
   if (status === 429 || /RESOURCE_EXHAUSTED|quota|rate limit/i.test(message)) {
     return new GeminiServiceError(
-      'AI Nurse is temporarily busy due to API rate limits. Please wait a moment and try again, or check your key tier in Settings > Secrets.',
+      'AI Nurse is temporarily busy due to API rate limits. Please wait a moment and try again, or check your Gemini API key and quota.',
       429,
       'RESOURCE_EXHAUSTED',
     );
