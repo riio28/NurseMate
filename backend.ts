@@ -63,7 +63,14 @@ async function startServer() {
 
   // HEALTH CHECK
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true });
+    res.json({
+      ok: true,
+      configuration: {
+        supabase: Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY),
+        gemini: Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY'),
+        sessionSecret: Boolean(process.env.SESSION_SECRET && process.env.SESSION_SECRET.trim().length >= 16),
+      },
+    });
   });
 
   // AUTHENTICATION
