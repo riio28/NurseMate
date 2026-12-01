@@ -20,7 +20,7 @@ export interface ScrollRevealProps {
   delay?: number;
   /** Stagger in seconds between words when wordByWord is true. */
   wordStagger?: number;
-  /** Set true to animate only on first entry; default false (= replay every time user scrolls away & returns). */
+  /** Animates only on first entry (default). Pass once={false} to replay every time the user scrolls away & returns. */
   once?: boolean;
   /** Gate activation (e.g. Hero elements wait until OpeningSequence finishes). */
   active?: boolean;
@@ -51,7 +51,7 @@ export function ScrollReveal({
   wordByWord = false,
   delay = 0,
   wordStagger = 0.048,
-  once = false,
+  once = true,
   active = true,
   threshold = 0.16,
   rootMargin = '0px 0px -10% 0px',

@@ -220,11 +220,12 @@ export function NurseMateProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       setTransitionTarget(view);
+      // Curtain fades in (~320ms), the view swaps while fully covered, then the curtain lifts.
       window.setTimeout(() => {
         setActiveView(view);
         window.scrollTo({ top: 0 });
-        window.setTimeout(() => setTransitionTarget(null), 320);
-      }, 260);
+        window.setTimeout(() => setTransitionTarget(null), 260);
+      }, 340);
     },
     [activeView, prefersReducedMotion],
   );

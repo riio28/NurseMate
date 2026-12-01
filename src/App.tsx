@@ -88,6 +88,8 @@ function NurseMateShell() {
       <Navbar />
 
       <main>
+        {/* key remounts on view change so each page fades in softly behind the curtain */}
+        <div key={activeView} className="nm-view-enter">
         {activeView === 'home' ? <LandingWorld introDone={introDone} /> : null}
 
         {activeView === 'nurse' ? (
@@ -119,6 +121,7 @@ function NurseMateShell() {
             <CareHubModule />
           </Suspense>
         ) : null}
+        </div>
       </main>
 
       <AuthModal />

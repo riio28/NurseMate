@@ -5,6 +5,7 @@ import Lenis from 'lenis';
 import { ArrowDown, ArrowUpRight, Volume2, VolumeX } from 'lucide-react';
 import { useNurseMate } from '../context/NurseMateContext';
 import { FloatingNurseBot, type BotChoiceContext } from './FloatingNurseBot';
+import { SCROLL_TO_EVENT } from './Navbar';
 import { HeroParticleBackdrop } from './HeroParticleBackdrop';
 import { MagneticButton } from './MagneticButton';
 import { PixeyNurseCharacter } from './PixeyNurseCharacter';
@@ -144,6 +145,21 @@ export function LandingWorld({ introDone = true }: { introDone?: boolean }) {
       el.scrollIntoView({ behavior: prefersReducedMotion ? 'auto' : 'smooth' });
     }
   };
+
+  // Navbar links route through Lenis so every scroll on the page uses the same easing.
+  // scrollTo is read through a ref so the listener never goes stale.
+  const scrollToRef = useRef(scrollTo);
+  scrollToRef.current = scrollTo;
+  useEffect(() => {
+    const onNavScroll = (e: Event) => {
+      const id = (e as CustomEvent<string>).detail;
+      if (typeof id !== 'string' || !document.getElementById(id)) return;
+      e.preventDefault(); // tells the navbar we handled it
+      scrollToRef.current(id);
+    };
+    window.addEventListener(SCROLL_TO_EVENT, onNavScroll);
+    return () => window.removeEventListener(SCROLL_TO_EVENT, onNavScroll);
+  }, []);
 
   const scrollToTop = () => {
     if (lenisRef.current && !prefersReducedMotion) {

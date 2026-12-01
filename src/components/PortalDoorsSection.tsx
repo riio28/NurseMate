@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, Brain, Cross, MapPin, ShieldAlert } from 'lucide-react';
 import { useNurseMate } from '../context/NurseMateContext';
 import type { PortalId } from '../types/nursemate';
@@ -90,6 +90,21 @@ export const PORTAL_DOORS: DoorPortalConfig[] = [
     destinationLabel: 'Emergency SOS Safety Beacon',
   },
 ];
+
+/**
+ * DOOR MOTION TOKENS: change these to tune how the doors feel.
+ * - EASE_OPEN: soft start, long gentle settle (door swings open)
+ * - EASE_CLOSE: calmer, slightly quicker return
+ */
+const EASE_OPEN = 'cubic-bezier(0.32, 0.72, 0, 1)';
+const EASE_CLOSE = 'cubic-bezier(0.4, 0, 0.2, 1)';
+const SWING_OPEN_MS = 720;
+const SWING_CLOSE_MS = 520;
+const SWING_ENTER_MS = 600;
+const ENTER_DELAY_MS = 620; // time before navigating, so the full swing and bloom can play
+const TILT_MAX_DEG = 6; // max mouse-parallax tilt
+const TILT_SMOOTHING = 0.1; // 0-1, lower = floatier
+const HOVER_LEAVE_DELAY_MS = 90; // hover-intent: stops flicker when crossing door / label edges
 
 export const DOOR_BOT_COMMENTS: Record<PortalId, string> = {
   nurse: 'Checking AI Nurse? I can guide your meds, daily check-ins, and 3D heart vitals.',
@@ -250,9 +265,52 @@ function Interactive3DDoorCard({
   onSelectPlinth: () => void;
 }) {
   const { soundEnabled } = useNurseMate();
-  const [parallax, setParallax] = useState({ rx: 0, ry: 0, sx: 0, sy: 0 });
   const [handleHovered, setHandleHovered] = useState(false);
   const lastTouchRef = useRef(false);
+
+  // Mouse parallax runs outside React state: pointer moves set a target, and a requestAnimationFrame
+  // loop eases the current values toward it and writes CSS variables (--rx --ry --sx --sy) directly.
+  // Result: no re-renders while moving, and the tilt glides instead of jittering.
+  const tiltRef = useRef<HTMLDivElement | null>(null);
+  const tiltTarget = useRef({ rx: 0, ry: 0, sx: 0, sy: 0 });
+  const tiltCurrent = useRef({ rx: 0, ry: 0, sx: 0, sy: 0 });
+  const tiltRaf = useRef<number | null>(null);
+
+  const tiltTick = useCallback(() => {
+    const el = tiltRef.current;
+    if (!el) {
+      tiltRaf.current = null;
+      return;
+    }
+    const t = tiltTarget.current;
+    const c = tiltCurrent.current;
+    let moving = false;
+    (Object.keys(c) as Array<keyof typeof c>).forEach((k) => {
+      const d = t[k] - c[k];
+      if (Math.abs(d) > 0.005) {
+        c[k] += d * TILT_SMOOTHING;
+        moving = true;
+      } else {
+        c[k] = t[k];
+      }
+    });
+    el.style.setProperty('--rx', `${c.rx.toFixed(3)}deg`);
+    el.style.setProperty('--ry', `${c.ry.toFixed(3)}deg`);
+    el.style.setProperty('--sx', c.sx.toFixed(3));
+    el.style.setProperty('--sy', c.sy.toFixed(3));
+    tiltRaf.current = moving ? requestAnimationFrame(tiltTick) : null;
+  }, []);
+
+  const kickTilt = useCallback(() => {
+    if (tiltRaf.current === null) tiltRaf.current = requestAnimationFrame(tiltTick);
+  }, [tiltTick]);
+
+  useEffect(
+    () => () => {
+      if (tiltRaf.current !== null) cancelAnimationFrame(tiltRaf.current);
+    },
+    [],
+  );
 
   // Door stays shut (0deg) until cursor points on it (30deg), hovers label card softly (15deg),
   // receives keyboard :focus-visible (30deg), touch preview (30deg), or is clicked to enter (100deg).
@@ -270,16 +328,18 @@ function Interactive3DDoorCard({
     const rect = e.currentTarget.getBoundingClientRect();
     const nx = ((e.clientX - rect.left) / Math.max(rect.width, 1)) * 2 - 1;
     const ny = ((e.clientY - rect.top) / Math.max(rect.height, 1)) * 2 - 1;
-    setParallax({
-      rx: Number((-ny * 6.5).toFixed(2)),
-      ry: Number((nx * 6.5).toFixed(2)),
-      sx: Number((nx * 8).toFixed(1)),
-      sy: Number((ny * 6).toFixed(1)),
-    });
+    tiltTarget.current = {
+      rx: -ny * TILT_MAX_DEG,
+      ry: nx * TILT_MAX_DEG,
+      sx: nx * 8,
+      sy: ny * 6,
+    };
+    kickTilt();
   };
 
   const resetParallax = () => {
-    setParallax({ rx: 0, ry: 0, sx: 0, sy: 0 });
+    tiltTarget.current = { rx: 0, ry: 0, sx: 0, sy: 0 };
+    kickTilt(); // eases back to rest instead of snapping
     setHandleHovered(false);
   };
 
@@ -293,7 +353,7 @@ function Interactive3DDoorCard({
     <div
       className="relative flex min-w-[78vw] snap-center flex-col items-center sm:min-w-0"
       style={{
-        opacity: siblingDimmed ? 0.54 : 1,
+        opacity: siblingDimmed ? 0.6 : 1,
         transform: prefersReducedMotion
           ? undefined
           : isEntering
@@ -303,11 +363,12 @@ function Interactive3DDoorCard({
               : isSoftCardHover
                 ? 'scale(1.015) translateY(-3px)'
                 : siblingDimmed
-                  ? 'scale(0.96)'
+                  ? 'scale(0.97)'
                   : 'scale(1)',
         zIndex: isEntering ? 40 : isOpen ? 25 : 10,
-        transition:
-          'transform 420ms cubic-bezier(0.22, 1, 0.36, 1), opacity 360ms cubic-bezier(0.22, 1, 0.36, 1)',
+        transition: isEntering
+          ? `transform ${SWING_ENTER_MS}ms ${EASE_OPEN}, opacity 360ms ease`
+          : `transform ${isOpen ? SWING_OPEN_MS : SWING_CLOSE_MS}ms ${isOpen ? EASE_OPEN : EASE_CLOSE}, opacity 420ms ease`,
       }}
     >
       {/* DARK GLASSY ARCHITECTURAL NICHE + DOORFRAME */}
@@ -331,13 +392,14 @@ function Interactive3DDoorCard({
 
         {/* Whole doorway assembly tilting subtly toward mouse cursor (max ±6.5deg) */}
         <div
+          ref={tiltRef}
           className="relative w-full"
           style={{
             transform: prefersReducedMotion
               ? undefined
-              : `rotateX(${parallax.rx}deg) rotateY(${parallax.ry}deg)`,
+              : 'rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg))',
             transformStyle: 'preserve-3d',
-            transition: 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
+            willChange: prefersReducedMotion ? undefined : 'transform',
           }}
         >
           {/* Architectural Header Lintel + Side Jambs Framing Equal-Height Door — Hover Trigger Strictly On Door Frame/Panel */}
@@ -398,7 +460,7 @@ function Interactive3DDoorCard({
                       ? 'translateZ(-235px) scale(1.24)'
                       : 'translateZ(-235px) scale(1.196)',
                     background: `radial-gradient(circle at 75% 48%, ${portal.glowColor} 0%, #0E131B 58%, #06080B 100%)`,
-                    transition: 'transform 520ms cubic-bezier(0.22, 1, 0.36, 1)',
+                    transition: `transform ${SWING_OPEN_MS}ms ${EASE_OPEN}`,
                   }}
                 >
                   {/* Warm accent light shining into doorway gap */}
@@ -449,16 +511,22 @@ function Interactive3DDoorCard({
                         ? 'translate3d(-84%, 0, 0)'
                         : 'translate3d(0, 0, 0)'
                       : `rotateY(${swingDeg}deg)`,
-                    transition: 'transform 560ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 560ms cubic-bezier(0.22, 1, 0.36, 1)',
+                    // Opens with a long soft settle, closes a little quicker and calmer
+                    transition: isEntering
+                      ? `transform ${SWING_ENTER_MS}ms ${EASE_OPEN}, box-shadow ${SWING_ENTER_MS}ms ${EASE_OPEN}`
+                      : isOpen
+                        ? `transform ${SWING_OPEN_MS}ms ${EASE_OPEN}, box-shadow ${SWING_OPEN_MS}ms ${EASE_OPEN}`
+                        : `transform ${SWING_CLOSE_MS}ms ${EASE_CLOSE}, box-shadow ${SWING_CLOSE_MS}ms ${EASE_CLOSE}`,
+                    willChange: prefersReducedMotion ? undefined : 'transform',
                     backgroundImage: [
                       'repeating-linear-gradient(90deg, rgba(17,21,28,0.018) 0px, rgba(17,21,28,0.018) 1px, transparent 1px, transparent 5px)',
                       'linear-gradient(165deg, #FAF8F3 0%, #EFECE3 54%, #E3DDD0 100%)',
                     ].join(', '),
                     boxShadow: isEntering
-                      ? `${14 + parallax.sx * 0.5}px 0 34px rgba(0,0,0,0.62), inset -12px 0 26px rgba(0,0,0,0.22)`
+                      ? '14px 0 34px rgba(0,0,0,0.62), inset -12px 0 26px rgba(0,0,0,0.22)'
                       : isOpen
-                        ? `${10 + parallax.sx * 0.4}px 0 24px rgba(0,0,0,0.48), inset -8px 0 18px rgba(0,0,0,0.16)`
-                        : `${parallax.sx * 0.35}px ${parallax.sy * 0.35}px 14px rgba(0,0,0,0.26), inset -2px 0 6px rgba(0,0,0,0.08)`,
+                        ? '10px 0 24px rgba(0,0,0,0.48), inset -8px 0 18px rgba(0,0,0,0.16)'
+                        : '0 0 14px rgba(0,0,0,0.26), inset -2px 0 6px rgba(0,0,0,0.08)',
                   }}
                 >
                   {/* Subtle lighting shift across angled leaf as it opens inward */}
@@ -530,8 +598,8 @@ function Interactive3DDoorCard({
                         onMouseLeave={() => setHandleHovered(false)}
                         className="relative flex items-center pr-0.5 pointer-events-auto"
                         style={{
-                          transform: `translate3d(${parallax.sx * 0.25}px, ${parallax.sy * 0.2}px, 8px)`,
-                          transition: 'transform 180ms ease-out',
+                          transform:
+                            'translate3d(calc(var(--sx, 0) * 0.25px), calc(var(--sy, 0) * 0.2px), 8px)',
                         }}
                       >
                         {/* Sculpted Brass Escutcheon Backplate + Keyhole */}
@@ -540,7 +608,8 @@ function Interactive3DDoorCard({
                           style={{
                             background:
                               'linear-gradient(180deg, #F3DC92 0%, #C8A145 55%, #8D6E26 100%)',
-                            boxShadow: `${-2 + parallax.sx * 0.2}px 2px 6px rgba(0,0,0,0.28), inset 0 1px 0 rgba(255,255,255,0.65)`,
+                            boxShadow:
+                              'calc(-2px + var(--sx, 0) * 0.2px) 2px 6px rgba(0,0,0,0.28), inset 0 1px 0 rgba(255,255,255,0.65)',
                           }}
                         >
                           {/* Handle collar mount */}
@@ -695,6 +764,14 @@ export function PortalDoorsSection({
   const sectionRef = useRef<HTMLElement | null>(null);
   const entryTimerRef = useRef<number | null>(null);
   const lockRef = useRef(false);
+  const leaveTimerRef = useRef<number | null>(null);
+
+  const clearLeaveTimer = () => {
+    if (leaveTimerRef.current !== null) {
+      window.clearTimeout(leaveTimerRef.current);
+      leaveTimerRef.current = null;
+    }
+  };
 
   const [hoveredDoor, setHoveredDoor] = useState<{
     id: PortalId;
@@ -733,6 +810,9 @@ export function PortalDoorsSection({
       if (entryTimerRef.current !== null) {
         window.clearTimeout(entryTimerRef.current);
       }
+      if (leaveTimerRef.current !== null) {
+        window.clearTimeout(leaveTimerRef.current);
+      }
       lockRef.current = false;
     };
   }, []);
@@ -740,6 +820,7 @@ export function PortalDoorsSection({
   const triggerDoorEntry = (portalId: PortalId) => {
     if (lockRef.current) return;
     lockRef.current = true;
+    clearLeaveTimer();
     setHoveredDoor({ id: portalId, zone: 'door' });
     onFocusPortal(portalId);
     setEnteringDoor(portalId);
@@ -755,7 +836,7 @@ export function PortalDoorsSection({
     // 100deg full swing + doorway zoom + accent light-bloom transition before entering module
     entryTimerRef.current = window.setTimeout(() => {
       onSelectPortal(portalId);
-    }, 540);
+    }, ENTER_DELAY_MS);
   };
 
   const handleActivateDoor = (portalId: PortalId, viaTouchTap: boolean) => {
@@ -805,10 +886,9 @@ export function PortalDoorsSection({
       {enteringConfig ? (
         <div
           aria-hidden="true"
-          className="pointer-events-none fixed inset-0 z-[72] transition-opacity duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
+          className="nm-bloom-in pointer-events-none fixed inset-0 z-[72]"
           style={{
             background: `radial-gradient(circle at center, #FFFFFF 0%, ${enteringConfig.accentHex} 28%, #060D09 78%)`,
-            opacity: 0.96,
           }}
         />
       ) : null}
@@ -877,6 +957,8 @@ export function PortalDoorsSection({
                 isTouchOpened={touchOpenedDoor === portal.id}
                 onHoverZoneChange={(zone) => {
                   if (zone === 'card' || zone === 'door') {
+                    // Hover-intent: entering a door or its label cancels any pending close
+                    clearLeaveTimer();
                     setHoveredDoor({ id: portal.id, zone });
                     onFocusPortal(portal.id);
                     onActiveChoiceChange({
@@ -886,8 +968,14 @@ export function PortalDoorsSection({
                       accentHex: portal.accentHex,
                     });
                   } else {
-                    setHoveredDoor((prev) => (prev?.id === portal.id ? null : prev));
-                    onActiveChoiceChange(null);
+                    // Short grace period so crossing the gap between door and label doesn't flicker
+                    clearLeaveTimer();
+                    leaveTimerRef.current = window.setTimeout(() => {
+                      leaveTimerRef.current = null;
+                      if (lockRef.current) return;
+                      setHoveredDoor((prev) => (prev?.id === portal.id ? null : prev));
+                      onActiveChoiceChange(null);
+                    }, HOVER_LEAVE_DELAY_MS);
                   }
                 }}
                 onFocusDoor={(e) => {
