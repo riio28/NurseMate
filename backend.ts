@@ -2,7 +2,6 @@
 import express from 'express';
 import path from 'path';
 import dotenv from 'dotenv';
-import { createServer as createViteServer } from 'vite';
 
 import {
   hashPassword,
@@ -715,19 +714,6 @@ async function startServer() {
       });
     }
   });
-
-  // VITE DEVELOPMENT MIDDLEWARE
-  if (
-    process.env.NODE_ENV !== 'production' &&
-    !process.env.VERCEL
-  ) {
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
-    });
-
-    app.use(vite.middlewares);
-  }
 
   // Return the Express app to Vercel.
   return app;
