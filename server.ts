@@ -26,7 +26,7 @@ import {
   toggleMedicationRecord,
   updateUserProfile,
 } from './server/storage.ts';
-import { askAiNurse, askAiTherapist } from './server/gemini.ts';
+import { askAiNurse, askAiTherapist, GeminiServiceError } from './server/gemini.ts';
 import { geocodeLocation, searchNearbyFacilities } from './server/hospitals.ts';
 
 dotenv.config();
@@ -344,6 +344,10 @@ async function startServer() {
       );
       res.json(result);
     } catch (error) {
+      if (error instanceof GeminiServiceError) {
+        res.status(error.statusCode).json({ error: error.message, code: error.code });
+        return;
+      }
       if (error instanceof Error && error.message === 'GEMINI_KEY_MISSING') {
         res.status(503).json({
           error: 'Gemini API key is not configured in Settings > Secrets yet.',
@@ -369,6 +373,10 @@ async function startServer() {
       );
       res.json(result);
     } catch (error) {
+      if (error instanceof GeminiServiceError) {
+        res.status(error.statusCode).json({ error: error.message, code: error.code });
+        return;
+      }
       if (error instanceof Error && error.message === 'GEMINI_KEY_MISSING') {
         res.status(503).json({
           error: 'Gemini API key is not configured in Settings > Secrets yet.',

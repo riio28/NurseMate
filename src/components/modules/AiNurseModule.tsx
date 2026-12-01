@@ -1,8 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   Check,
+  Loader2,
   Plus,
+  RefreshCw,
+  RotateCcw,
   Send,
   Trash2,
   X,
@@ -20,6 +23,35 @@ import { useNurseMate } from '../../context/NurseMateContext';
 import type { ChatMessage, Medication } from '../../types/nursemate';
 import { HolographicHeartCanvas } from '../../three/HolographicHeartCanvas';
 import { ModuleChrome } from '../ModuleChrome';
+
+const INITIAL_WELCOME_MESSAGE = (): ChatMessage => ({
+  id: 'nurse-welcome',
+  role: 'assistant',
+  content:
+    'Hello, I am your NurseMate clinical companion. Ask me about your medication schedule, today’s vital readings, or questions to prepare for your next doctor visit.',
+  timestamp: new Date().toISOString(),
+});
+
+function renderFormattedReply(content: string): React.ReactNode {
+  const parts = content.split(/(\*\*[^*]+\*\*|\*[^*\n]+\*)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return (
+        <strong key={idx} className="font-semibold text-[#F6F3EC]">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+      return (
+        <em key={idx} className="italic text-[#C6D4CB]">
+          {part.slice(1, -1)}
+        </em>
+      );
+    }
+    return <React.Fragment key={idx}>{part}</React.Fragment>;
+  });
+}
 
 type VitalMetricKey = 'heartRate' | 'systolicBp' | 'spo2' | 'glucoseMgDl' | 'sleepHours';
 
@@ -53,6 +85,7 @@ export function AiNurseModule() {
     addCheckIn,
     isAuthenticated,
     setAuthModalOpen,
+    prefersReducedMotion,
   } = useNurseMate();
 
   const [selectedMetric, setSelectedMetric] = useState<VitalMetricKey>('heartRate');
@@ -61,6 +94,7 @@ export function AiNurseModule() {
   const [selectedMed, setSelectedMed] = useState<Medication | null>(null);
   const [showAddMed, setShowAddMed] = useState(false);
   const [showLogVital, setShowLogVital] = useState(false);
+  const [actionError, setActionError] = useState('');
 
   // Add Med form state
   const [medName, setMedName] = useState('');
@@ -88,18 +122,34 @@ export function AiNurseModule() {
   const [checkInSaved, setCheckInSaved] = useState(false);
 
   // Gemini AI Nurse Chat state
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      id: 'nurse-welcome',
-      role: 'assistant',
-      content:
-        'Hello, I am your NurseMate clinical companion. Ask me about your medication schedule, today’s vital readings, or questions to prepare for your next doctor visit.',
-      timestamp: new Date().toISOString(),
-    },
-  ]);
+  const [messages, setMessages] = useState<ChatMessage[]>(() => [INITIAL_WELCOME_MESSAGE()]);
   const [chatInput, setChatInput] = useState('');
   const [chatLoading, setChatLoading] = useState(false);
   const [chatError, setChatError] = useState('');
+  const [failedRetryPayload, setFailedRetryPayload] = useState<{
+    text: string;
+    priorHistory: ChatMessage[];
+  } | null>(null);
+  const chatScrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = chatScrollRef.current;
+    if (!el) return;
+    el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+  }, [messages, chatLoading, chatError]);
+
+  useEffect(() => {
+    if (!selectedMed && !showAddMed && !showLogVital) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSelectedMed(null);
+        setShowAddMed(false);
+        setShowLogVital(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedMed, showAddMed, showLogVital]);
 
   const filteredVitals = useMemo(() => {
     const cutoff = Date.now() - rangeDays * 86400000;
@@ -121,84 +171,112 @@ export function AiNurseModule() {
   const handleAddMed = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!medName.trim() || !medDosage.trim()) return;
-    await addMedication({
-      name: medName.trim(),
-      dosage: medDosage.trim(),
-      scheduleTime: medTime,
-      frequency: medFreq,
-      prescriber: medPrescriber.trim() || 'Primary Physician',
-      instructions: medInstructions.trim(),
-      refillsRemaining: Number(medRefills) || 1,
-    });
-    setMedName('');
-    setMedDosage('');
-    setMedInstructions('');
-    setShowAddMed(false);
+    setActionError('');
+    try {
+      await addMedication({
+        name: medName.trim(),
+        dosage: medDosage.trim(),
+        scheduleTime: medTime,
+        frequency: medFreq,
+        prescriber: medPrescriber.trim() || 'Primary Physician',
+        instructions: medInstructions.trim(),
+        refillsRemaining: Number(medRefills) || 1,
+      });
+      setMedName('');
+      setMedDosage('');
+      setMedInstructions('');
+      setShowAddMed(false);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Could not save medication.');
+    }
   };
 
   const handleAddVital = async (e: React.FormEvent) => {
     e.preventDefault();
-    await addVital({
-      heartRate: Number(vHr),
-      systolicBp: Number(vSys),
-      diastolicBp: Number(vDia),
-      spo2: Number(vSpo2),
-      temperatureC: Number(vTemp),
-      glucoseMgDl: Number(vGlucose),
-      sleepHours: Number(vSleep),
-      notes: vNotes.trim() || 'Logged in AI Nurse station',
-    });
-    setVNotes('');
-    setShowLogVital(false);
+    setActionError('');
+    try {
+      await addVital({
+        heartRate: Number(vHr),
+        systolicBp: Number(vSys),
+        diastolicBp: Number(vDia),
+        spo2: Number(vSpo2),
+        temperatureC: Number(vTemp),
+        glucoseMgDl: Number(vGlucose),
+        sleepHours: Number(vSleep),
+        notes: vNotes.trim() || 'Logged in AI Nurse station',
+      });
+      setVNotes('');
+      setShowLogVital(false);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Could not save vital signs.');
+    }
   };
 
   const handleCheckInSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    await addCheckIn({ energy, symptoms, notes: checkInNote });
-    setCheckInNote('');
-    setCheckInSaved(true);
-    window.setTimeout(() => setCheckInSaved(false), 3000);
+    setActionError('');
+    try {
+      await addCheckIn({ energy, symptoms, notes: checkInNote });
+      setCheckInNote('');
+      setCheckInSaved(true);
+      window.setTimeout(() => setCheckInSaved(false), 3000);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Could not save check-in.');
+    }
   };
 
-  const sendChat = async (promptText?: string) => {
-    const text = (promptText ?? chatInput).trim();
-    if (!text || chatLoading) return;
+  const latestCheckIn = workspace.checkIns[0] ?? null;
 
-    const userMsg: ChatMessage = {
-      id: `u-${Date.now()}`,
-      role: 'user',
-      content: text,
-      timestamp: new Date().toISOString(),
-    };
-
-    setMessages((prev) => [...prev, userMsg]);
-    if (!promptText) setChatInput('');
+  const requestNurseReply = async (text: string, priorHistory: ChatMessage[]) => {
     setChatError('');
+    setFailedRetryPayload(null);
     setChatLoading(true);
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 26000);
 
     try {
       const res = await fetch('/api/ai/nurse', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
         body: JSON.stringify({
           message: text,
-          history: messages.map((m) => ({ role: m.role, content: m.content })),
+          history: priorHistory.map((m) => ({ role: m.role, content: m.content })),
           context: {
             medications: workspace.medications.map((m) => ({
               name: m.name,
               dosage: m.dosage,
               scheduleTime: m.scheduleTime,
+              frequency: m.frequency,
+              instructions: m.instructions,
               takenToday: m.takenToday,
             })),
             latestVital,
-            recentEnergy: workspace.checkIns[0]?.energy ?? null,
+            recentEnergy: latestCheckIn?.energy ?? null,
+            recentCheckIn: latestCheckIn
+              ? {
+                  energy: latestCheckIn.energy,
+                  symptoms: latestCheckIn.symptoms,
+                  notes: latestCheckIn.notes,
+                  date: latestCheckIn.date,
+                }
+              : null,
           },
         }),
       });
-      const data = (await res.json()) as { reply?: string; error?: string };
-      if (!res.ok || !data.reply) {
-        throw new Error(data.error || 'AI Nurse could not respond.');
+
+      const rawText = await res.text();
+      let data: { reply?: string; error?: string } = {};
+      try {
+        data = JSON.parse(rawText) as { reply?: string; error?: string };
+      } catch {
+        throw new Error('Unexpected response from AI Nurse service. Please try again.');
       }
+
+      if (!res.ok || !data.reply) {
+        throw new Error(data.error || 'AI Nurse could not respond right now.');
+      }
+
       setMessages((prev) => [
         ...prev,
         {
@@ -209,10 +287,38 @@ export function AiNurseModule() {
         },
       ]);
     } catch (err) {
-      setChatError(err instanceof Error ? err.message : 'Unable to connect to AI Nurse.');
+      setFailedRetryPayload({ text, priorHistory });
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        setChatError('AI Nurse took too long to respond. Please click Retry.');
+      } else {
+        setChatError(err instanceof Error ? err.message : 'Unable to connect to AI Nurse.');
+      }
     } finally {
+      window.clearTimeout(timeoutId);
       setChatLoading(false);
     }
+  };
+
+  const sendChat = async (promptText?: string) => {
+    const text = (promptText ?? chatInput).trim();
+    if (!text || chatLoading) return;
+
+    const priorHistory = messages;
+    const userMsg: ChatMessage = {
+      id: `u-${Date.now()}`,
+      role: 'user',
+      content: text,
+      timestamp: new Date().toISOString(),
+    };
+
+    setMessages((prev) => [...prev, userMsg]);
+    if (!promptText) setChatInput('');
+    await requestNurseReply(text, priorHistory);
+  };
+
+  const retryLastChat = async () => {
+    if (!failedRetryPayload || chatLoading) return;
+    await requestNurseReply(failedRetryPayload.text, failedRetryPayload.priorHistory);
   };
 
   return (
@@ -233,6 +339,21 @@ export function AiNurseModule() {
               className="font-semibold text-[#B8F135] underline underline-offset-4 cursor-pointer"
             >
               Sign in or register
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {actionError ? (
+        <div role="alert" className="mx-auto mt-4 max-w-[1440px] px-6 md:px-12">
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-[#EF4444]/40 bg-[#EF4444]/10 px-4 py-2.5 text-xs text-[#FCA5A5]">
+            <span>{actionError}</span>
+            <button
+              type="button"
+              onClick={() => setActionError('')}
+              className="text-[#FCA5A5] hover:text-white cursor-pointer"
+            >
+              Dismiss
             </button>
           </div>
         </div>
@@ -284,8 +405,18 @@ export function AiNurseModule() {
 
             {/* Interactive 3D Vital Core + Key Telemetry Readout */}
             <div className="mt-5 grid grid-cols-1 items-center gap-4 rounded-2xl border border-[#F6F3EC]/10 bg-[#08100C] p-4 sm:grid-cols-12">
-              <div className="h-56 w-full sm:col-span-6">
-                <HolographicHeartCanvas bpm={latestVital?.heartRate ?? 70} />
+              <div className="flex h-56 w-full items-center justify-center sm:col-span-6">
+                {prefersReducedMotion ? (
+                  <div className="flex h-40 w-40 flex-col items-center justify-center rounded-full border border-[#B8F135]/40 bg-[#111915] text-center">
+                    <Activity className="h-7 w-7 text-[#B8F135]" />
+                    <span className="mt-2 font-mono-data text-xl font-semibold text-[#F6F3EC]">
+                      {latestVital ? latestVital.heartRate : 70} bpm
+                    </span>
+                    <span className="text-[11px] text-[#9CB3A6]">Static Vital Core</span>
+                  </div>
+                ) : (
+                  <HolographicHeartCanvas bpm={latestVital?.heartRate ?? 70} />
+                )}
               </div>
               <div className="space-y-3 sm:col-span-6">
                 <p className="text-xs font-medium text-[#9CB3A6]">Live Biometric Core</p>
@@ -571,20 +702,38 @@ export function AiNurseModule() {
         {/* RIGHT COLUMN: GEMINI AI NURSE COMPANION */}
         <aside className="flex flex-col rounded-2xl border border-[#F6F3EC]/12 bg-[#16231E] lg:col-span-5 lg:sticky lg:top-24 lg:h-[calc(100vh-140px)]">
           <div className="border-b border-[#F6F3EC]/10 p-6">
-            <div className="flex items-center gap-2 text-xs font-medium text-[#9CB3A6]">
-              <Activity className="h-3.5 w-3.5 text-[#B8F135]" />
-              <span>Clinical Companion · Gemini AI</span>
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 text-xs font-medium text-[#9CB3A6]">
+                <Activity className="h-3.5 w-3.5 text-[#B8F135]" />
+                <span>Clinical Companion · Gemini AI</span>
+              </div>
+              {messages.length > 1 ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMessages([INITIAL_WELCOME_MESSAGE()]);
+                    setChatError('');
+                    setFailedRetryPayload(null);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#F6F3EC]/15 px-2.5 py-1 text-[11px] text-[#9CB3A6] hover:border-[#B8F135] hover:text-[#F6F3EC] cursor-pointer"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  Reset
+                </button>
+              ) : null}
             </div>
             <h2 className="mt-1 font-display text-xl font-semibold tracking-tight">
               Ask AI Nurse
             </h2>
             <p className="mt-1 text-xs leading-relaxed text-[#F6F3EC]/65">
-              NurseMate is not a substitute for professional medical advice. In an emergency, call
-              112 or 108.
+              Synced with {workspace.medications.length} medication
+              {workspace.medications.length === 1 ? '' : 's'}
+              {latestVital ? ` · Latest HR ${latestVital.heartRate} bpm` : ''}. Not a substitute for
+              professional medical advice—in an emergency, call 112 or 108.
             </p>
           </div>
 
-          <div className="flex-1 space-y-4 overflow-y-auto p-6">
+          <div ref={chatScrollRef} className="flex-1 space-y-4 overflow-y-auto p-6">
             {messages.map((msg) => (
               <div
                 key={msg.id}
@@ -597,18 +746,35 @@ export function AiNurseModule() {
                       : 'border border-[#F6F3EC]/12 bg-[#111413] text-[#F6F3EC]'
                   }`}
                 >
-                  {msg.content}
+                  {msg.role === 'assistant' ? renderFormattedReply(msg.content) : msg.content}
                 </div>
               </div>
             ))}
 
             {chatLoading ? (
-              <div className="text-xs text-[#9CB3A6]">Reviewing your schedule and vitals...</div>
+              <div className="flex items-center gap-2 text-xs text-[#9CB3A6]">
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#B8F135]" />
+                <span>Reviewing your schedule and vitals...</span>
+              </div>
             ) : null}
 
             {chatError ? (
-              <div role="alert" className="rounded-xl border border-[#EF4444]/40 bg-[#EF4444]/10 p-3 text-xs text-[#FCA5A5]">
-                {chatError}
+              <div
+                role="alert"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#EF4444]/40 bg-[#EF4444]/10 p-3 text-xs text-[#FCA5A5]"
+              >
+                <span className="flex-1">{chatError}</span>
+                {failedRetryPayload ? (
+                  <button
+                    type="button"
+                    disabled={chatLoading}
+                    onClick={() => void retryLastChat()}
+                    className="inline-flex items-center gap-1 rounded-lg bg-[#FCA5A5] px-2.5 py-1 font-semibold text-[#111413] hover:bg-white cursor-pointer shrink-0 disabled:opacity-50"
+                  >
+                    <RefreshCw className="h-3 w-3" />
+                    Retry
+                  </button>
+                ) : null}
               </div>
             ) : null}
           </div>
@@ -623,8 +789,9 @@ export function AiNurseModule() {
                 <button
                   key={prompt}
                   type="button"
+                  disabled={chatLoading}
                   onClick={() => void sendChat(prompt)}
-                  className="rounded-lg border border-[#F6F3EC]/15 bg-[#111413] px-2.5 py-1 text-[11px] text-[#F6F3EC]/80 transition-colors hover:border-[#B8F135] hover:text-[#B8F135] cursor-pointer"
+                  className="rounded-lg border border-[#F6F3EC]/15 bg-[#111413] px-2.5 py-1 text-[11px] text-[#F6F3EC]/80 transition-colors hover:border-[#B8F135] hover:text-[#B8F135] cursor-pointer disabled:opacity-50"
                 >
                   {prompt}
                 </button>
@@ -652,7 +819,11 @@ export function AiNurseModule() {
                 aria-label="Send message"
                 className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#B8F135] text-[#111413] transition-colors hover:bg-[#c8f952] disabled:opacity-50 cursor-pointer shrink-0"
               >
-                <Send className="h-4 w-4" />
+                {chatLoading ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Send className="h-4 w-4" />
+                )}
               </button>
             </form>
           </div>
