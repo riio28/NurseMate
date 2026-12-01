@@ -81,7 +81,7 @@ interface DatabaseSchema {
   activities: ActivityLog[];
 }
 
-const DATA_DIR = path.resolve(process.cwd(), '.data');
+// Vercel serverless functions have a read-only deployment filesystem.\n// /tmp is writable at runtime (but ephemeral); local development keeps .data.\nconst DATA_DIR = process.env.VERCEL\n  ? path.join('/tmp', 'nursemate-data')\n  : path.resolve(process.cwd(), '.data');
 const DATA_FILE = path.join(DATA_DIR, 'nursemate-store.json');
 
 const EMPTY_DB: DatabaseSchema = {
