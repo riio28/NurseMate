@@ -1,4 +1,3 @@
-
 import express from 'express';
 import path from 'path';
 import dotenv from 'dotenv';
@@ -48,6 +47,19 @@ async function startServer() {
   const app = express();
 
   app.use(express.json({ limit: '1mb' }));
+
+  // Vercel catch-all functions may pass the path with or without /api.
+  // Normalize both forms so the same Express routes work in either case.
+  app.use((req, _res, next) => {
+    if (
+      req.url === '/health' ||
+      req.url.startsWith('/health?') ||
+      /^\/(auth|workspace|medications|vitals|checkins|moods|journals|contacts|ai|hospitals)(\/|\?|$)/.test(req.url)
+    ) {
+      req.url = `/api${req.url}`;
+    }
+    next();
+  });
 
   // HEALTH CHECK
   app.get('/api/health', (_req, res) => {
