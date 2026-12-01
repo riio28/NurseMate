@@ -33,7 +33,6 @@ export function PixeyNurseCharacter({
   const [introOpen, setIntroOpen] = useState(true);
   const [messageIdx, setMessageIdx] = useState(0);
   const [typedText, setTypedText] = useState('');
-  const [gazeDirection, setGazeDirection] = useState<'center' | 'left' | 'right'>('center');
 
   const pointerRef = useRef<{ x: number; y: number; active: boolean }>({
     x: 0,
@@ -112,14 +111,6 @@ export function PixeyNurseCharacter({
       const faceCenterY = rect.top + rect.height * 0.42;
       const dxCenter = clientX - faceCenterX;
       const dyCenter = clientY - faceCenterY;
-
-      if (dxCenter < -35) {
-        setGazeDirection((prev) => (prev === 'left' ? prev : 'left'));
-      } else if (dxCenter > 35) {
-        setGazeDirection((prev) => (prev === 'right' ? prev : 'right'));
-      } else {
-        setGazeDirection((prev) => (prev === 'center' ? prev : 'center'));
-      }
 
       if (!prefersReducedMotion) {
         const normX = Math.max(-1, Math.min(1, dxCenter / 380));
@@ -631,19 +622,14 @@ export function PixeyNurseCharacter({
               </span>
             </div>
 
-            <div className="flex items-center gap-2">
-              <span className="font-mono-data text-[10px] text-[#9CB3A6]">
-                Gaze: {gazeDirection}
-              </span>
-              <button
-                type="button"
-                onClick={() => setIntroOpen(false)}
-                aria-label="Minimize intro box"
-                className="rounded-lg p-1 text-[#9CB3A6] hover:bg-[#F6F3EC]/10 hover:text-[#F6F3EC] cursor-pointer"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => setIntroOpen(false)}
+              aria-label="Minimize intro box"
+              className="rounded-lg p-1 text-[#9CB3A6] hover:bg-[#F6F3EC]/10 hover:text-[#F6F3EC] cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
           </div>
 
           <p className="mt-3 min-h-[78px] text-xs leading-relaxed text-[#E7EFEA] sm:text-[13px]">

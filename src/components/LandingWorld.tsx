@@ -4,265 +4,16 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
 import { ArrowDown, ArrowUpRight, Volume2, VolumeX } from 'lucide-react';
 import { useNurseMate } from '../context/NurseMateContext';
+import { FloatingNurseBot, type BotChoiceContext } from './FloatingNurseBot';
 import { HeroParticleBackdrop } from './HeroParticleBackdrop';
 import { MagneticButton } from './MagneticButton';
 import { PixeyNurseCharacter } from './PixeyNurseCharacter';
+import { DOOR_BOT_COMMENTS, PortalDoorsSection } from './PortalDoorsSection';
+import { ScrollReveal } from './ScrollReveal';
 import type { PortalId } from '../types/nursemate';
 import { playChime } from '../utils/audio';
 
 gsap.registerPlugin(ScrollTrigger);
-
-interface PortalDefinition {
-  id: PortalId;
-  index: string;
-  name: string;
-  subtitle: string;
-  description: string;
-  accentHex: string;
-  glowColor: string;
-  cursorLabel: string;
-  heightRatio: number;
-}
-
-const PORTALS: PortalDefinition[] = [
-  {
-    id: 'nurse',
-    index: '01',
-    name: 'AI Nurse',
-    subtitle: 'Healthcare Station',
-    description:
-      'Prescriptions, adherence rings, 3D vital telemetry, and daily check-ins paired with Gemini clinical guidance.',
-    accentHex: '#B8F135',
-    glowColor: 'rgba(184, 241, 53, 0.24)',
-    cursorLabel: 'Open Door 01',
-    heightRatio: 0.68,
-  },
-  {
-    id: 'therapist',
-    index: '02',
-    name: 'AI Therapist',
-    subtitle: 'Calm Sanctuary',
-    description:
-      'Paced breathing mandala, mood tracking, private reflections, and empathetic support with human crisis escalation.',
-    accentHex: '#5EEAD4',
-    glowColor: 'rgba(94, 234, 212, 0.24)',
-    cursorLabel: 'Open Door 02',
-    heightRatio: 0.78,
-  },
-  {
-    id: 'hospitals',
-    index: '03',
-    name: 'Hospital Connect',
-    subtitle: 'Live Care Map',
-    description:
-      'Search nearby hospitals, 24/7 emergency departments, clinics, and pharmacies on a live OpenStreetMap explorer.',
-    accentHex: '#60A5FA',
-    glowColor: 'rgba(96, 165, 250, 0.24)',
-    cursorLabel: 'Open Door 03',
-    heightRatio: 0.89,
-  },
-  {
-    id: 'sos',
-    index: '04',
-    name: 'Emergency SOS',
-    subtitle: 'Safety Beacon',
-    description:
-      'Direct 112 and 108 call shortcuts, patient medical card, consent-based GPS sharing, and offline first-aid steps.',
-    accentHex: '#F87171',
-    glowColor: 'rgba(248, 113, 113, 0.26)',
-    cursorLabel: 'Open Door 04',
-    heightRatio: 1.0,
-  },
-];
-
-function SteppedArchitecturalDoor({
-  portal,
-  isFocused,
-  onFocus,
-  onEnter,
-}: {
-  portal: PortalDefinition;
-  isFocused: boolean;
-  onFocus: () => void;
-  onEnter: () => void;
-}) {
-  const { prefersReducedMotion, soundEnabled } = useNurseMate();
-  const [isOpen, setIsOpen] = useState(false);
-
-  const openDoor = () => {
-    setIsOpen(true);
-    onFocus();
-  };
-
-  return (
-    <div
-      className="relative flex flex-col items-center justify-end"
-      onMouseEnter={() => {
-        openDoor();
-        playChime(soundEnabled, 340 + Number(portal.index) * 42, 0.14, 0.018);
-      }}
-      onMouseLeave={() => setIsOpen(false)}
-    >
-      {/* Architectural dark gallery bay framing each stepped doorway (no green background) */}
-      <div className="relative flex h-[340px] w-full items-end justify-center px-3 sm:h-[400px] md:h-[440px]">
-        {/* Subtle vertical architectural wall niche behind the door */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-3 top-0 bottom-0 rounded-t-2xl border-x border-t transition-all duration-300"
-          style={{
-            borderColor: isOpen || isFocused ? 'rgba(255,255,255,0.18)' : 'rgba(255,255,255,0.06)',
-            background: isOpen
-              ? `linear-gradient(180deg, rgba(255,255,255,0.05) 0%, ${portal.glowColor} 100%)`
-              : 'linear-gradient(180deg, rgba(255,255,255,0.02) 0%, rgba(255,255,255,0.005) 100%)',
-          }}
-        />
-
-        {/* Floor light spill directly beneath open door */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -bottom-2 h-5 w-[76%] rounded-full blur-md transition-opacity duration-500"
-          style={{
-            background: portal.glowColor,
-            opacity: isOpen ? 0.95 : 0.18,
-          }}
-        />
-
-        {/* Stepped Door Jamb & Swinging Door Leaf (ZERO images) */}
-        <button
-          type="button"
-          onFocus={openDoor}
-          onBlur={() => setIsOpen(false)}
-          onClick={onEnter}
-          data-cursor={portal.cursorLabel}
-          style={{
-            height: `${Math.round(portal.heightRatio * 100)}%`,
-          }}
-          className="group relative z-10 flex w-[84%] max-w-[240px] flex-col overflow-hidden rounded-t-[4px] border-t-[5px] border-x-[5px] border-[#EAE6DE] bg-[#0B0F14] text-left shadow-[0_24px_48px_rgba(0,0,0,0.65)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8F135]"
-        >
-          {/* Luminous Interior Chamber revealed when door swings open */}
-          <div
-            className="relative flex h-full w-full flex-col justify-between overflow-hidden py-4 pr-4 pl-8 sm:py-5 sm:pr-5 sm:pl-9 transition-all duration-500"
-            style={{
-              background: `radial-gradient(circle at 70% 42%, ${portal.glowColor} 0%, #111820 62%, #07090C 100%)`,
-            }}
-          >
-            {/* Architectural light beam inside doorway */}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-y-0 right-0 w-1.5 opacity-90"
-              style={{ backgroundColor: portal.accentHex }}
-            />
-
-            <div className="flex items-center justify-between gap-2">
-              <span
-                className="font-mono-data text-xs font-bold tracking-wider tabular-nums"
-                style={{ color: portal.accentHex }}
-              >
-                {portal.index}
-              </span>
-              <ArrowUpRight className="h-4 w-4 text-[#FFFFFF]" />
-            </div>
-
-            <div>
-              <p className="font-display text-lg font-bold leading-tight text-[#FFFFFF] sm:text-xl">
-                {portal.name}
-              </p>
-              <p className="mt-1 text-xs font-medium text-[#E2E8F0]">{portal.subtitle}</p>
-              <span
-                className="mt-3 inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-bold text-[#090C0E] shadow-sm"
-                style={{ backgroundColor: portal.accentHex }}
-              >
-                Enter World →
-              </span>
-            </div>
-          </div>
-
-          {/* Solid Architectural Satin-Ivory Door Leaf that swings open in 3D */}
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 z-20 flex flex-col justify-between border-r-2 border-[#C7C1B5] bg-gradient-to-b from-[#FFFFFF] via-[#F4F1EA] to-[#E6E1D6] p-4 text-[#0D1210] shadow-[inset_-3px_0_10px_rgba(0,0,0,0.12),4px_0_18px_rgba(0,0,0,0.35)] transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
-            style={{
-              transformOrigin: 'left center',
-              transform: prefersReducedMotion
-                ? isOpen
-                  ? 'translateX(-86%)'
-                  : 'translateX(0)'
-                : isOpen
-                  ? 'perspective(1100px) rotateY(-82deg)'
-                  : 'perspective(1100px) rotateY(0deg)',
-              backfaceVisibility: 'hidden',
-            }}
-          >
-            {/* Top header & high-contrast number badge */}
-            <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex h-6 min-w-[28px] items-center justify-center rounded bg-[#111614] px-1.5 font-mono-data text-[11px] font-bold text-[#FFFFFF] tabular-nums">
-                {portal.index}
-              </span>
-              <span
-                className="h-2.5 w-2.5 rounded-full ring-2 ring-[#111614]/20"
-                style={{ backgroundColor: portal.accentHex }}
-              />
-            </div>
-
-            {/* Recessed architectural upper door panel with crisp readable title */}
-            <div className="my-2 flex flex-1 flex-col justify-between rounded-[2px] border border-[#111614]/15 bg-[#FAF8F4]/75 p-3 shadow-[inset_0_1px_4px_rgba(0,0,0,0.06)]">
-              <div>
-                <p className="font-display text-base font-bold leading-snug text-[#0D1210] sm:text-lg">
-                  {portal.name}
-                </p>
-                <p className="mt-0.5 text-[11px] font-semibold text-[#2A3530]">
-                  {portal.subtitle}
-                </p>
-              </div>
-
-              {/* Brushed hardware lever handle */}
-              <div className="my-auto flex items-center justify-end py-2">
-                <div className="flex items-center rounded-full bg-[#1C2220]/10 px-1 py-1">
-                  <span className="h-1.5 w-5 rounded-full bg-[#222826] shadow-sm" />
-                  <span className="-ml-1.5 h-3 w-3 rounded-full border-2 border-[#222826] bg-[#C8CCC9]" />
-                </div>
-              </div>
-
-              <p className="text-[11px] font-bold text-[#0D1210]">
-                Hover to open →
-              </p>
-            </div>
-
-            {/* Lower architectural kick-panel groove */}
-            <div className="h-4 rounded-[2px] border border-[#111614]/12 bg-[#ECE8DF]/75 sm:h-6" />
-          </div>
-        </button>
-      </div>
-
-      {/* High-contrast architectural floor plinth plaque directly below each door */}
-      <button
-        type="button"
-        onMouseEnter={openDoor}
-        onMouseLeave={() => setIsOpen(false)}
-        onClick={onEnter}
-        className="mt-4 flex w-full max-w-[240px] flex-col items-start rounded-xl border px-4 py-3 text-left transition-all cursor-pointer"
-        style={{
-          borderColor: isOpen || isFocused ? portal.accentHex : 'rgba(255,255,255,0.12)',
-          backgroundColor: isOpen || isFocused ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.03)',
-        }}
-      >
-        <div className="flex w-full items-center justify-between">
-          <span
-            className="font-mono-data text-xs font-bold tabular-nums"
-            style={{ color: portal.accentHex }}
-          >
-            DOOR {portal.index}
-          </span>
-          <ArrowUpRight className="h-3.5 w-3.5 text-[#FFFFFF]" />
-        </div>
-        <span className="mt-1 font-display text-base font-semibold text-[#FFFFFF]">
-          {portal.name}
-        </span>
-        <span className="text-xs text-[#CBD5E1]">{portal.subtitle}</span>
-      </button>
-    </div>
-  );
-}
 
 export function LandingWorld({ introDone = true }: { introDone?: boolean }) {
   const {
@@ -276,13 +27,16 @@ export function LandingWorld({ introDone = true }: { introDone?: boolean }) {
   } = useNurseMate();
 
   const rootRef = useRef<HTMLDivElement>(null);
+  const lenisRef = useRef<Lenis | null>(null);
   const [focusedPortal, setFocusedPortal] = useState<PortalId>('nurse');
   const [heroPointer, setHeroPointer] = useState({ x: 0, y: 0 });
-  const [corridorPointer, setCorridorPointer] = useState({ x: 0, y: 0 });
   const [localTime, setLocalTime] = useState(() =>
     new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
   );
   const [scrollProgress, setScrollProgress] = useState(0);
+  const [showMiniNurse, setShowMiniNurse] = useState(false);
+  const [activeSection, setActiveSection] = useState<'hero' | 'portals' | 'story' | 'footer'>('hero');
+  const [activeChoice, setActiveChoice] = useState<BotChoiceContext | null>(null);
 
   const latestVital = workspace.vitals[workspace.vitals.length - 1];
   const adherencePct = useMemo(() => {
@@ -301,54 +55,74 @@ export function LandingWorld({ introDone = true }: { introDone?: boolean }) {
   }, []);
 
   useEffect(() => {
-    if (prefersReducedMotion) return;
-
-    const isDesktop = window.innerWidth >= 1024;
-    let lenis: Lenis | null = null;
-    let rafId = 0;
-
-    if (isDesktop) {
-      lenis = new Lenis({
-        duration: 1.05,
-        easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
-        smoothWheel: true,
-      });
-
-      const raf = (time: number) => {
-        lenis?.raf(time);
-        ScrollTrigger.update();
-        rafId = window.requestAnimationFrame(raf);
-      };
-      rafId = window.requestAnimationFrame(raf);
-    }
-
-    const onScroll = () => {
+    const updateScrollTracking = () => {
+      const y = window.scrollY;
       const docHeight = document.documentElement.scrollHeight - window.innerHeight;
       if (docHeight > 0) {
-        setScrollProgress(Math.min(100, Math.round((window.scrollY / docHeight) * 100)));
+        setScrollProgress(Math.min(100, Math.round((y / docHeight) * 100)));
+      }
+      setShowMiniNurse(y > 240);
+
+      const portalsEl = document.getElementById('portal-worlds');
+      const storyEl = document.getElementById('story-chapter');
+      const footerEl = document.getElementById('landing-footer');
+      const midViewport = window.innerHeight * 0.45;
+
+      if (footerEl && footerEl.getBoundingClientRect().top <= midViewport + 140) {
+        setActiveSection('footer');
+      } else if (storyEl && storyEl.getBoundingClientRect().top <= midViewport) {
+        setActiveSection('story');
+      } else if (portalsEl && portalsEl.getBoundingClientRect().top <= midViewport) {
+        setActiveSection('portals');
+      } else {
+        setActiveSection('hero');
       }
     };
-    window.addEventListener('scroll', onScroll, { passive: true });
+
+    window.addEventListener('scroll', updateScrollTracking, { passive: true });
+    updateScrollTracking();
+
+    if (prefersReducedMotion) {
+      return () => window.removeEventListener('scroll', updateScrollTracking);
+    }
+
+    const lenis = new Lenis({
+      lerp: 0.085,
+      wheelMultiplier: 0.95,
+      smoothWheel: true,
+    });
+    lenisRef.current = lenis;
+
+    lenis.on('scroll', () => {
+      ScrollTrigger.update();
+      updateScrollTracking();
+    });
+
+    const tickLenis = (time: number) => {
+      lenis.raf(time * 1000);
+    };
+    gsap.ticker.add(tickLenis);
+    gsap.ticker.lagSmoothing(0);
 
     const ctx = gsap.context(() => {
-      gsap.from('.story-reveal', {
-        y: 24,
-        opacity: 0,
-        duration: 0.7,
-        stagger: 0.1,
-        ease: 'power3.out',
+      gsap.to('.hero-flow-stage', {
+        y: -42,
+        opacity: 0.35,
+        ease: 'none',
         scrollTrigger: {
-          trigger: '#story-chapter',
-          start: 'top 80%',
-          once: true,
+          trigger: '#hero-world',
+          start: 'top top',
+          end: 'bottom top',
+          scrub: 0.75,
         },
       });
     }, rootRef);
 
     return () => {
-      window.removeEventListener('scroll', onScroll);
-      window.cancelAnimationFrame(rafId);
-      lenis?.destroy();
+      window.removeEventListener('scroll', updateScrollTracking);
+      gsap.ticker.remove(tickLenis);
+      lenis.destroy();
+      lenisRef.current = null;
       ctx.revert();
     };
   }, [prefersReducedMotion]);
@@ -361,19 +135,24 @@ export function LandingWorld({ introDone = true }: { introDone?: boolean }) {
     setHeroPointer({ x: nx, y: ny });
   };
 
-  const handleCorridorPointer = (e: React.PointerEvent<HTMLElement>) => {
-    if (prefersReducedMotion || e.pointerType !== 'mouse') return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const nx = ((e.clientX - rect.left) / Math.max(rect.width, 1)) * 2 - 1;
-    const ny = ((e.clientY - rect.top) / Math.max(rect.height, 1)) * 2 - 1;
-    setCorridorPointer({ x: nx, y: ny });
-  };
-
   const scrollTo = (id: string) => {
-    document.getElementById(id)?.scrollIntoView({ behavior: prefersReducedMotion ? 'auto' : 'smooth' });
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (lenisRef.current && !prefersReducedMotion) {
+      lenisRef.current.scrollTo(el, { duration: 1.25 });
+    } else {
+      el.scrollIntoView({ behavior: prefersReducedMotion ? 'auto' : 'smooth' });
+    }
   };
 
-  const activePortal = PORTALS.find((p) => p.id === focusedPortal) ?? PORTALS[0];
+  const scrollToTop = () => {
+    if (lenisRef.current && !prefersReducedMotion) {
+      lenisRef.current.scrollTo(0, { duration: 1.2 });
+    } else {
+      window.scrollTo({ top: 0, behavior: prefersReducedMotion ? 'auto' : 'smooth' });
+    }
+  };
+
   const dialAngle = -70 + (adherencePct / 100) * 140 + heroPointer.x * 6;
 
   return (
@@ -413,7 +192,7 @@ export function LandingWorld({ introDone = true }: { introDone?: boolean }) {
         {/* Cursor-reactive ambient particles */}
         <HeroParticleBackdrop />
 
-        <div className="relative z-20 mx-auto flex min-h-[calc(100vh-140px)] max-w-[1440px] flex-col justify-between">
+        <div className="hero-flow-stage relative z-20 mx-auto flex min-h-[calc(100vh-140px)] max-w-[1440px] flex-col justify-between">
           {/* Top-right floating spatial anchor callout */}
           <div className="hidden justify-end pt-2 lg:flex pointer-events-none">
             <div
@@ -460,44 +239,58 @@ export function LandingWorld({ introDone = true }: { introDone?: boolean }) {
                 transition: 'transform 240ms cubic-bezier(0.16, 1, 0.3, 1)',
               }}
             >
-              <p className="text-xs font-medium tracking-wide text-[#9CB3A6]">
-                NurseMate · Personal Care Environment
-              </p>
+              <ScrollReveal variant="heading" as="p" active={introDone} delay={0}>
+                <span className="text-xs font-medium tracking-wide text-[#9CB3A6]">
+                  NurseMate · Personal Care Environment
+                </span>
+              </ScrollReveal>
 
-              <h1
+              <ScrollReveal
+                variant="heading"
+                as="h1"
+                wordByWord
+                active={introDone}
+                delay={0.05}
+                wordStagger={0.08}
+                segments={[
+                  { text: 'Care,' },
+                  { text: 'reimagined.', className: 'italic font-normal text-[#ECFCCB]' },
+                ]}
                 className="mt-2 font-display font-semibold tracking-tight text-[#F6F3EC]"
                 style={{
                   fontSize: 'clamp(2.5rem, 4.8vw, 4.35rem)',
                   lineHeight: 1.02,
                   textWrap: 'balance',
                 }}
-              >
-                Care, <span className="italic font-normal text-[#ECFCCB]">reimagined.</span>
-              </h1>
+              />
 
-              <p className="mt-3 max-w-md text-sm leading-relaxed text-[#C6D4CB] md:text-base">
-                An intelligent companion for your health, your wellbeing and the people who care
-                about you.
-              </p>
+              <ScrollReveal variant="paragraph" active={introDone} delay={0.22}>
+                <span className="mt-3 block max-w-md text-sm leading-relaxed text-[#C6D4CB] md:text-base">
+                  An intelligent companion for your health, your wellbeing and the people who care
+                  about you.
+                </span>
+              </ScrollReveal>
 
-              <div className="mt-6 flex flex-wrap items-center gap-3.5">
-                <MagneticButton
-                  onClick={() => scrollTo('portal-worlds')}
-                  cursorLabel="Doors"
-                  className="rounded-xl bg-[#B8F135] px-6 py-3 text-xs font-semibold text-[#060D09] transition-colors hover:bg-[#c8f952]"
-                >
-                  Enter NurseMate
-                </MagneticButton>
+              <ScrollReveal variant="block" active={introDone} delay={0.3}>
+                <div className="mt-6 flex flex-wrap items-center gap-3.5">
+                  <MagneticButton
+                    onClick={() => scrollTo('portal-worlds')}
+                    cursorLabel="Doors"
+                    className="rounded-xl bg-[#B8F135] px-6 py-3 text-xs font-semibold text-[#060D09] transition-colors hover:bg-[#c8f952]"
+                  >
+                    Enter NurseMate
+                  </MagneticButton>
 
-                <button
-                  type="button"
-                  onClick={() => scrollTo('story-chapter')}
-                  className="inline-flex items-center gap-2 rounded-xl border border-[#F6F3EC]/20 bg-[#0B1912]/80 px-5 py-3 text-xs font-semibold text-[#F6F3EC] transition-colors hover:border-[#B8F135] hover:text-[#B8F135] whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  Explore the experience
-                  <ArrowDown className="h-3.5 w-3.5" />
-                </button>
-              </div>
+                  <button
+                    type="button"
+                    onClick={() => scrollTo('story-chapter')}
+                    className="inline-flex items-center gap-2 rounded-xl border border-[#F6F3EC]/20 bg-[#0B1912]/80 px-5 py-3 text-xs font-semibold text-[#F6F3EC] transition-colors hover:border-[#B8F135] hover:text-[#B8F135] whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    Explore the experience
+                    <ArrowDown className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </ScrollReveal>
             </div>
 
             {/* Bottom-right Sculptural Real-Time Dial + Glass Metric Readout */}
@@ -609,90 +402,13 @@ export function LandingWorld({ introDone = true }: { introDone?: boolean }) {
         </div>
       </section>
 
-      {/* SECTION 02: THE FOUR PORTALS — ARCHITECTURAL SWINGING DOORS (NO GREEN WALLS, HIGH-CONTRAST TEXT) */}
-      <section
-        id="portal-worlds"
-        onPointerMove={handleCorridorPointer}
-        onPointerLeave={() => setCorridorPointer({ x: 0, y: 0 })}
-        className="relative overflow-hidden border-t border-[#F6F3EC]/10 bg-[#0A0C0F] px-6 py-20 md:px-12 md:py-28"
-      >
-        <div className="mx-auto max-w-[1440px]">
-          <div className="flex flex-col justify-between gap-6 pb-10 md:flex-row md:items-end">
-            <div>
-              <p className="text-xs font-medium text-[#CBD5E1]">02 — The Four Portals</p>
-              <h2
-                className="mt-2 font-display font-semibold tracking-tight text-[#FFFFFF]"
-                style={{ fontSize: 'clamp(2rem, 3.8vw, 3.25rem)', textWrap: 'balance' }}
-              >
-                Four interactive doors instead of feature cards.
-              </h2>
-            </div>
-
-            <p className="max-w-sm text-sm text-[#CBD5E1]">
-              Hover any door to swing it open in 3D. Click through the doorway to enter that
-              healthcare world.
-            </p>
-          </div>
-
-          {/* Dark Architectural Gallery Corridor (Zero green background) */}
-          <div
-            className="relative overflow-hidden rounded-3xl border border-white/12 bg-gradient-to-b from-[#15191F] via-[#101318] to-[#080A0D] px-4 pt-12 pb-8 shadow-[0_32px_80px_rgba(0,0,0,0.7)] sm:px-8"
-            style={{
-              transform: prefersReducedMotion
-                ? undefined
-                : `perspective(1400px) rotateY(${corridorPointer.x * 2.2}deg) rotateX(${
-                    corridorPointer.y * -1.2
-                  }deg)`,
-              transition: 'transform 240ms cubic-bezier(0.16, 1, 0.3, 1)',
-            }}
-          >
-            {/* Subtle overhead gallery light */}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-white/[0.04] to-transparent"
-            />
-
-            <div className="relative z-10 grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-4 lg:gap-6">
-              {PORTALS.map((portal) => (
-                <SteppedArchitecturalDoor
-                  key={portal.id}
-                  portal={portal}
-                  isFocused={focusedPortal === portal.id}
-                  onFocus={() => setFocusedPortal(portal.id)}
-                  onEnter={() => enterPortal(portal.id)}
-                />
-              ))}
-            </div>
-          </div>
-
-          {/* Active Door Caption Bar */}
-          <div className="mt-8 flex flex-col justify-between gap-6 rounded-2xl border border-white/12 bg-[#11151B] p-6 md:flex-row md:items-center">
-            <div>
-              <p
-                className="font-mono-data text-xs font-semibold"
-                style={{ color: activePortal.accentHex }}
-              >
-                Door {activePortal.index} · {activePortal.subtitle}
-              </p>
-              <h3 className="mt-1 font-display text-2xl font-semibold text-[#FFFFFF]">
-                {activePortal.name}
-              </h3>
-              <p className="mt-1 max-w-2xl text-sm text-[#CBD5E1]">{activePortal.description}</p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3 shrink-0">
-              <MagneticButton
-                onClick={() => enterPortal(activePortal.id)}
-                cursorLabel="Enter"
-                className="inline-flex items-center gap-2 rounded-xl bg-[#B8F135] px-5 py-3 text-xs font-semibold text-[#060D09] hover:bg-[#c8f952]"
-              >
-                Walk Through {activePortal.name}
-                <ArrowUpRight className="h-4 w-4" />
-              </MagneticButton>
-            </div>
-          </div>
-        </div>
-      </section>
+      {/* SECTION 02: THE FOUR PORTALS — REALISTIC 3D INTERACTIVE DOORS */}
+      <PortalDoorsSection
+        focusedPortal={focusedPortal}
+        onFocusPortal={setFocusedPortal}
+        onSelectPortal={(portal) => enterPortal(portal)}
+        onActiveChoiceChange={setActiveChoice}
+      />
 
       {/* SECTION 03: INSIDE THE HEALTHCARE EXPERIENCE */}
       <section
@@ -701,139 +417,269 @@ export function LandingWorld({ introDone = true }: { introDone?: boolean }) {
       >
         <div className="mx-auto max-w-[1440px]">
           <div className="grid grid-cols-1 gap-12 lg:grid-cols-12">
-            <div className="story-reveal lg:col-span-5">
-              <p className="text-xs font-medium text-[#9CB3A6]">03 — Inside the Healthcare Experience</p>
-              <h2
+            <div className="lg:col-span-5">
+              <ScrollReveal variant="heading" as="p" delay={0}>
+                <span className="text-xs font-medium text-[#9CB3A6]">
+                  03 — Inside the Healthcare Experience
+                </span>
+              </ScrollReveal>
+
+              <ScrollReveal
+                variant="heading"
+                as="h2"
+                wordByWord
+                delay={0.05}
+                wordStagger={0.045}
                 className="mt-3 font-display font-semibold tracking-tight text-[#F6F3EC]"
                 style={{ fontSize: 'clamp(1.85rem, 3.2vw, 2.75rem)', textWrap: 'balance' }}
               >
                 Actual usable healthcare tools built inside an interactive world.
-              </h2>
-              <p className="mt-4 text-sm leading-relaxed text-[#C6D4CB]">
-                Every door opens into a real functional space: Gemini-powered clinical and wellbeing
-                conversations, live OpenStreetMap hospital search, and verified 112/108 emergency
-                access.
-              </p>
+              </ScrollReveal>
 
-              <div className="mt-6 flex flex-wrap gap-3">
-                <button
-                  type="button"
-                  onClick={() => navigateTo('hub')}
-                  className="rounded-xl border border-[#F6F3EC]/25 px-5 py-2.5 text-xs font-semibold text-[#F6F3EC] transition-colors hover:border-[#B8F135] hover:text-[#B8F135] cursor-pointer"
-                >
-                  {isAuthenticated ? 'Open Personal Care Hub' : 'Open Patient & Caregiver Hub'}
-                </button>
-              </div>
+              <ScrollReveal variant="paragraph" delay={0.28}>
+                <span className="mt-4 block text-sm leading-relaxed text-[#C6D4CB]">
+                  Every door opens into a real functional space: Gemini-powered clinical and wellbeing
+                  conversations, live OpenStreetMap hospital search, and verified 112/108 emergency
+                  access.
+                </span>
+              </ScrollReveal>
+
+              <ScrollReveal variant="block" delay={0.36}>
+                <div className="mt-6 flex flex-wrap gap-3">
+                  <button
+                    type="button"
+                    onMouseEnter={() =>
+                      setActiveChoice({
+                        label: 'Care Hub',
+                        comment: 'Sync patient vitals, meds, and caregiver alerts in one dashboard.',
+                        accentHex: '#B8F135',
+                      })
+                    }
+                    onMouseLeave={() => setActiveChoice(null)}
+                    onClick={() => navigateTo('hub')}
+                    className="rounded-xl border border-[#F6F3EC]/25 px-5 py-2.5 text-xs font-semibold text-[#F6F3EC] transition-colors hover:border-[#B8F135] hover:text-[#B8F135] cursor-pointer"
+                  >
+                    {isAuthenticated ? 'Open Personal Care Hub' : 'Open Patient & Caregiver Hub'}
+                  </button>
+                </div>
+              </ScrollReveal>
             </div>
 
             <div className="grid grid-cols-1 gap-6 sm:grid-cols-3 lg:col-span-7">
-              <button
-                type="button"
-                onClick={() => enterPortal('nurse')}
-                className="story-reveal flex flex-col justify-between rounded-2xl border border-[#F6F3EC]/12 bg-[#0B1912] p-6 text-left transition-colors hover:border-[#B8F135]/60 cursor-pointer"
-              >
-                <div>
-                  <span className="font-mono-data text-xs text-[#B8F135]">01</span>
-                  <h3 className="mt-3 font-display text-lg font-semibold">3D Vital Telemetry</h3>
-                  <p className="mt-2 text-xs leading-relaxed text-[#C6D4CB]">
-                    Interactive cardiac core synced to your logged BPM alongside medication
-                    adherence and trends.
-                  </p>
-                </div>
-                <span className="mt-5 inline-flex items-center gap-1 text-xs font-semibold text-[#B8F135]">
-                  Open AI Nurse <ArrowUpRight className="h-3.5 w-3.5" />
-                </span>
-              </button>
+              <ScrollReveal variant="block" delay={0.08} className="flex">
+                <button
+                  type="button"
+                  onMouseEnter={() =>
+                    setActiveChoice({
+                      label: '3D Vital Telemetry',
+                      comment: 'Opens AI Nurse with a live 3D cardiac core synced to your heart rate.',
+                      portalId: 'nurse',
+                      accentHex: '#B8F135',
+                    })
+                  }
+                  onMouseLeave={() => setActiveChoice(null)}
+                  onClick={() => enterPortal('nurse')}
+                  className="flex w-full flex-col justify-between rounded-2xl border border-[#F6F3EC]/12 bg-[#0B1912] p-6 text-left transition-all hover:-translate-y-1 hover:border-[#B8F135]/60 cursor-pointer"
+                >
+                  <div>
+                    <span className="font-mono-data text-xs text-[#B8F135]">01</span>
+                    <ScrollReveal variant="heading" as="h3" delay={0.12} className="mt-3 font-display text-lg font-semibold">
+                      3D Vital Telemetry
+                    </ScrollReveal>
+                    <ScrollReveal variant="paragraph" delay={0.22}>
+                      <span className="mt-2 block text-xs leading-relaxed text-[#C6D4CB]">
+                        Interactive cardiac core synced to your logged BPM alongside medication
+                        adherence and trends.
+                      </span>
+                    </ScrollReveal>
+                  </div>
+                  <span className="mt-5 inline-flex items-center gap-1 text-xs font-semibold text-[#B8F135]">
+                    Open AI Nurse <ArrowUpRight className="h-3.5 w-3.5" />
+                  </span>
+                </button>
+              </ScrollReveal>
 
-              <button
-                type="button"
-                onClick={() => enterPortal('therapist')}
-                className="story-reveal flex flex-col justify-between rounded-2xl border border-[#F6F3EC]/12 bg-[#0B1912] p-6 text-left transition-colors hover:border-[#B8F135]/60 cursor-pointer"
-              >
-                <div>
-                  <span className="font-mono-data text-xs text-[#9CB3A6]">02</span>
-                  <h3 className="mt-3 font-display text-lg font-semibold">Calm Sanctuary</h3>
-                  <p className="mt-2 text-xs leading-relaxed text-[#C6D4CB]">
-                    Guided 4-7-8 breathing, mood logs, private journaling, and crisis support
-                    escalation.
-                  </p>
-                </div>
-                <span className="mt-5 inline-flex items-center gap-1 text-xs font-semibold text-[#B8F135]">
-                  Open AI Therapist <ArrowUpRight className="h-3.5 w-3.5" />
-                </span>
-              </button>
+              <ScrollReveal variant="block" delay={0.18} className="flex">
+                <button
+                  type="button"
+                  onMouseEnter={() =>
+                    setActiveChoice({
+                      label: 'Calm Sanctuary',
+                      comment: 'Guides you through 4-7-8 breathing, journaling, and AI Therapist chat.',
+                      portalId: 'therapist',
+                      accentHex: '#5EEAD4',
+                    })
+                  }
+                  onMouseLeave={() => setActiveChoice(null)}
+                  onClick={() => enterPortal('therapist')}
+                  className="flex w-full flex-col justify-between rounded-2xl border border-[#F6F3EC]/12 bg-[#0B1912] p-6 text-left transition-all hover:-translate-y-1 hover:border-[#5EEAD4]/60 cursor-pointer"
+                >
+                  <div>
+                    <span className="font-mono-data text-xs text-[#5EEAD4]">02</span>
+                    <ScrollReveal variant="heading" as="h3" delay={0.22} className="mt-3 font-display text-lg font-semibold">
+                      Calm Sanctuary
+                    </ScrollReveal>
+                    <ScrollReveal variant="paragraph" delay={0.32}>
+                      <span className="mt-2 block text-xs leading-relaxed text-[#C6D4CB]">
+                        Guided 4-7-8 breathing, mood logs, private journaling, and crisis support
+                        escalation.
+                      </span>
+                    </ScrollReveal>
+                  </div>
+                  <span className="mt-5 inline-flex items-center gap-1 text-xs font-semibold text-[#5EEAD4]">
+                    Open AI Therapist <ArrowUpRight className="h-3.5 w-3.5" />
+                  </span>
+                </button>
+              </ScrollReveal>
 
-              <button
-                type="button"
-                onClick={() => enterPortal('hospitals')}
-                className="story-reveal flex flex-col justify-between rounded-2xl border border-[#F6F3EC]/12 bg-[#0B1912] p-6 text-left transition-colors hover:border-[#B8F135]/60 cursor-pointer"
-              >
-                <div>
-                  <span className="font-mono-data text-xs text-[#F6F3EC]">03</span>
-                  <h3 className="mt-3 font-display text-lg font-semibold">Live Care Map</h3>
-                  <p className="mt-2 text-xs leading-relaxed text-[#C6D4CB]">
-                    Real-time OpenStreetMap & Overpass discovery for hospitals, ERs, and pharmacies.
-                  </p>
-                </div>
-                <span className="mt-5 inline-flex items-center gap-1 text-xs font-semibold text-[#B8F135]">
-                  Open Hospital Map <ArrowUpRight className="h-3.5 w-3.5" />
-                </span>
-              </button>
+              <ScrollReveal variant="block" delay={0.28} className="flex">
+                <button
+                  type="button"
+                  onMouseEnter={() =>
+                    setActiveChoice({
+                      label: 'Live Care Map',
+                      comment: 'Searches real nearby hospitals, ERs, and pharmacies via OpenStreetMap.',
+                      portalId: 'hospitals',
+                      accentHex: '#60A5FA',
+                    })
+                  }
+                  onMouseLeave={() => setActiveChoice(null)}
+                  onClick={() => enterPortal('hospitals')}
+                  className="flex w-full flex-col justify-between rounded-2xl border border-[#F6F3EC]/12 bg-[#0B1912] p-6 text-left transition-all hover:-translate-y-1 hover:border-[#60A5FA]/60 cursor-pointer"
+                >
+                  <div>
+                    <span className="font-mono-data text-xs text-[#60A5FA]">03</span>
+                    <ScrollReveal variant="heading" as="h3" delay={0.32} className="mt-3 font-display text-lg font-semibold">
+                      Live Care Map
+                    </ScrollReveal>
+                    <ScrollReveal variant="paragraph" delay={0.42}>
+                      <span className="mt-2 block text-xs leading-relaxed text-[#C6D4CB]">
+                        Real-time OpenStreetMap & Overpass discovery for hospitals, ERs, and pharmacies.
+                      </span>
+                    </ScrollReveal>
+                  </div>
+                  <span className="mt-5 inline-flex items-center gap-1 text-xs font-semibold text-[#60A5FA]">
+                    Open Hospital Map <ArrowUpRight className="h-3.5 w-3.5" />
+                  </span>
+                </button>
+              </ScrollReveal>
             </div>
           </div>
         </div>
       </section>
 
       {/* QUIET FOOTER */}
-      <footer className="border-t border-[#F6F3EC]/10 bg-[#050A07] px-6 py-12 text-[#F6F3EC] md:px-12">
+      <footer
+        id="landing-footer"
+        className="border-t border-[#F6F3EC]/10 bg-[#050A07] px-6 py-12 text-[#F6F3EC] md:px-12"
+      >
         <div className="mx-auto flex max-w-[1440px] flex-col justify-between gap-8 md:flex-row md:items-center">
           <div>
-            <span className="font-display text-lg font-semibold tracking-tight">NurseMate</span>
-            <p className="mt-2 max-w-xl text-xs leading-relaxed text-[#9CB3A6]">
-              NurseMate is not a substitute for professional medical advice. In an emergency, call
-              112 or 108.
-            </p>
+            <ScrollReveal variant="heading" as="span" delay={0} className="block font-display text-lg font-semibold tracking-tight">
+              NurseMate
+            </ScrollReveal>
+            <ScrollReveal variant="paragraph" delay={0.18}>
+              <span className="mt-2 block max-w-xl text-xs leading-relaxed text-[#9CB3A6]">
+                NurseMate is not a substitute for professional medical advice. In an emergency, call
+                112 or 108.
+              </span>
+            </ScrollReveal>
           </div>
 
-          <div className="flex flex-wrap items-center gap-6 text-xs text-[#C6D4CB]">
-            <button
-              type="button"
-              onClick={() => enterPortal('nurse')}
-              className="hover:text-[#B8F135] cursor-pointer"
-            >
-              AI Nurse
-            </button>
-            <button
-              type="button"
-              onClick={() => enterPortal('therapist')}
-              className="hover:text-[#B8F135] cursor-pointer"
-            >
-              AI Therapist
-            </button>
-            <button
-              type="button"
-              onClick={() => enterPortal('hospitals')}
-              className="hover:text-[#B8F135] cursor-pointer"
-            >
-              Hospital Connect
-            </button>
-            <button
-              type="button"
-              onClick={() => enterPortal('sos')}
-              className="hover:text-[#EF4444] cursor-pointer"
-            >
-              Emergency SOS
-            </button>
-            <button
-              type="button"
-              onClick={() => navigateTo('hub')}
-              className="hover:text-[#B8F135] cursor-pointer"
-            >
-              Care Hub
-            </button>
-          </div>
+          <ScrollReveal variant="block" delay={0.22}>
+            <div className="flex flex-wrap items-center gap-6 text-xs text-[#C6D4CB]">
+              <button
+                type="button"
+                onMouseEnter={() =>
+                  setActiveChoice({
+                    label: 'AI Nurse',
+                    comment: DOOR_BOT_COMMENTS.nurse,
+                    portalId: 'nurse',
+                    accentHex: '#B8F135',
+                  })
+                }
+                onMouseLeave={() => setActiveChoice(null)}
+                onClick={() => enterPortal('nurse')}
+                className="hover:text-[#B8F135] cursor-pointer"
+              >
+                AI Nurse
+              </button>
+              <button
+                type="button"
+                onMouseEnter={() =>
+                  setActiveChoice({
+                    label: 'AI Therapist',
+                    comment: DOOR_BOT_COMMENTS.therapist,
+                    portalId: 'therapist',
+                    accentHex: '#5EEAD4',
+                  })
+                }
+                onMouseLeave={() => setActiveChoice(null)}
+                onClick={() => enterPortal('therapist')}
+                className="hover:text-[#B8F135] cursor-pointer"
+              >
+                AI Therapist
+              </button>
+              <button
+                type="button"
+                onMouseEnter={() =>
+                  setActiveChoice({
+                    label: 'Hospital Connect',
+                    comment: DOOR_BOT_COMMENTS.hospitals,
+                    portalId: 'hospitals',
+                    accentHex: '#60A5FA',
+                  })
+                }
+                onMouseLeave={() => setActiveChoice(null)}
+                onClick={() => enterPortal('hospitals')}
+                className="hover:text-[#B8F135] cursor-pointer"
+              >
+                Hospital Connect
+              </button>
+              <button
+                type="button"
+                onMouseEnter={() =>
+                  setActiveChoice({
+                    label: 'Emergency SOS',
+                    comment: DOOR_BOT_COMMENTS.sos,
+                    portalId: 'sos',
+                    accentHex: '#F87171',
+                  })
+                }
+                onMouseLeave={() => setActiveChoice(null)}
+                onClick={() => enterPortal('sos')}
+                className="hover:text-[#EF4444] cursor-pointer"
+              >
+                Emergency SOS
+              </button>
+              <button
+                type="button"
+                onMouseEnter={() =>
+                  setActiveChoice({
+                    label: 'Care Hub',
+                    comment: 'View synced medications, vitals, and caregiver connections.',
+                    accentHex: '#B8F135',
+                  })
+                }
+                onMouseLeave={() => setActiveChoice(null)}
+                onClick={() => navigateTo('hub')}
+                className="hover:text-[#B8F135] cursor-pointer"
+              >
+                Care Hub
+              </button>
+            </div>
+          </ScrollReveal>
         </div>
       </footer>
+
+      {/* Tiny Bottom-Left Pixey Nurse Bot following user down the page & watching choices */}
+      <FloatingNurseBot
+        visible={showMiniNurse}
+        activeSection={activeSection}
+        activeChoice={activeChoice}
+        onEnterPortal={(portal) => enterPortal(portal)}
+        onScrollTop={scrollToTop}
+      />
     </div>
   );
 }
