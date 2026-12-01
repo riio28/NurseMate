@@ -232,7 +232,7 @@ export function AiNurseModule() {
     setFailedRetryPayload(null);
     setChatLoading(true);
     const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => controller.abort(), 26000);
+    const timeoutId = window.setTimeout(() => controller.abort(), 57000);
 
     try {
       const res = await fetch('/api/ai/nurse', {
