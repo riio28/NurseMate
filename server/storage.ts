@@ -71,7 +71,6 @@ async function supabaseFindUser(filters: string): Promise<StoredUser | undefined
 }
 
 interface DatabaseSchema {
-  users: StoredUser[];
   medications: Medication[];
   vitals: VitalRecord[];
   checkIns: HealthCheckIn[];
@@ -81,15 +80,7 @@ interface DatabaseSchema {
   activities: ActivityLog[];
 }
 
-// Vercel serverless functions have a read-only deployment filesystem.
-// /tmp is writable at runtime (but ephemeral); local development keeps .data.
-const DATA_DIR = process.env.VERCEL
-  ? path.join('/tmp', 'nursemate-data')
-  : path.resolve(process.cwd(), '.data');
-const DATA_FILE = path.join(DATA_DIR, 'nursemate-store.json');
-
 const EMPTY_DB: DatabaseSchema = {
-  users: [],
   medications: [],
   vitals: [],
   checkIns: [],
@@ -99,62 +90,46 @@ const EMPTY_DB: DatabaseSchema = {
   activities: [],
 };
 
-let writeChain: Promise<void> = Promise.resolve();
+function normalizeWorkspaceData(value: any): DatabaseSchema {
+  return {
+    medications: Array.isArray(value?.medications) ? value.medications : [],
+    vitals: Array.isArray(value?.vitals) ? value.vitals : [],
+    checkIns: Array.isArray(value?.checkIns) ? value.checkIns : [],
+    moods: Array.isArray(value?.moods) ? value.moods : [],
+    journals: Array.isArray(value?.journals) ? value.journals : [],
+    contacts: Array.isArray(value?.contacts) ? value.contacts : [],
+    activities: Array.isArray(value?.activities) ? value.activities : [],
+  };
+}
 
-async function ensureStore(): Promise<DatabaseSchema> {
-  await fs.mkdir(DATA_DIR, { recursive: true });
+async function loadWorkspace(userId: string): Promise<DatabaseSchema> {
+  const rows = await supabaseRequest<any[]>(
+    `users?id=eq.${encodeURIComponent(userId)}&select=workspace_data`
+  );
+  if (!rows?.[0]) throw new Error('USER_NOT_FOUND');
+  return normalizeWorkspaceData(rows[0].workspace_data);
+}
 
-  try {
-    const raw = await fs.readFile(DATA_FILE, 'utf-8');
-    const parsed = JSON.parse(raw) as Partial<DatabaseSchema>;
-
-    return {
-      users: parsed.users ?? [],
-      medications: parsed.medications ?? [],
-      vitals: parsed.vitals ?? [],
-      checkIns: parsed.checkIns ?? [],
-      moods: parsed.moods ?? [],
-      journals: parsed.journals ?? [],
-      contacts: parsed.contacts ?? [],
-      activities: parsed.activities ?? [],
-    };
-  } catch {
-    await fs.writeFile(
-      DATA_FILE,
-      JSON.stringify(EMPTY_DB, null, 2),
-      'utf-8'
-    );
-
-    return structuredClone(EMPTY_DB);
-  }
+async function saveWorkspace(userId: string, data: DatabaseSchema): Promise<void> {
+  const rows = await supabaseRequest<any[]>(
+    `users?id=eq.${encodeURIComponent(userId)}&select=id`,
+    {
+      method: 'PATCH',
+      headers: { Prefer: 'return=representation' },
+      body: JSON.stringify({ workspace_data: data }),
+    }
+  );
+  if (!rows?.[0]) throw new Error('USER_NOT_FOUND');
 }
 
 async function mutateStore<T>(
+  userId: string,
   fn: (db: DatabaseSchema) => T | Promise<T>
 ): Promise<T> {
-  const run = writeChain.then(async () => {
-    const db = await ensureStore();
-    const result = await fn(db);
-
-    const tmp = `${DATA_FILE}.${crypto.randomUUID()}.tmp`;
-
-    await fs.writeFile(
-      tmp,
-      JSON.stringify(db, null, 2),
-      'utf-8'
-    );
-
-    await fs.rename(tmp, DATA_FILE);
-
-    return result;
-  });
-
-  writeChain = run.then(
-    () => undefined,
-    () => undefined
-  );
-
-  return run;
+  const db = await loadWorkspace(userId);
+  const result = await fn(db);
+  await saveWorkspace(userId, db);
+  return result;
 }
 
 export function sanitizeUser(user: StoredUser): UserProfile {
@@ -219,7 +194,6 @@ export async function updateUserProfile(
 }
 
 export async function getWorkspaceForUser(userId: string) {
-  const db = await ensureStore();
   const user = await findUserById(userId);
   if (!user) throw new Error('USER_NOT_FOUND');
 
@@ -234,16 +208,19 @@ export async function getWorkspaceForUser(userId: string) {
     }
   }
 
+  const db = await loadWorkspace(targetUserId);
+  const ownDb = targetUserId === user.id ? db : await loadWorkspace(user.id);
+
   return {
     user: sanitizeUser(user),
     linkedPatient,
-    medications: db.medications.filter((m) => m.userId === targetUserId),
-    vitals: db.vitals.filter((v) => v.userId === targetUserId).sort((a,b) => new Date(a.recordedAt).getTime() - new Date(b.recordedAt).getTime()),
-    checkIns: db.checkIns.filter((c) => c.userId === targetUserId).sort((a,b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
-    moods: db.moods.filter((m) => m.userId === targetUserId).sort((a,b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
-    journals: db.journals.filter((j) => j.userId === user.id).sort((a,b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
-    contacts: db.contacts.filter((c) => c.userId === targetUserId),
-    activities: db.activities.filter((a) => a.userId === targetUserId).sort((a,b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).slice(0, 20),
+    medications: db.medications,
+    vitals: db.vitals.sort((a,b) => new Date(a.recordedAt).getTime() - new Date(b.recordedAt).getTime()),
+    checkIns: db.checkIns.sort((a,b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
+    moods: db.moods.sort((a,b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
+    journals: ownDb.journals.sort((a,b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
+    contacts: db.contacts,
+    activities: db.activities.sort((a,b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).slice(0, 20),
   };
 }
 
@@ -254,7 +231,7 @@ export async function addMedicationRecord(
     'id' | 'userId' | 'takenToday' | 'takenHistory' | 'createdAt'
   >
 ): Promise<Medication> {
-  return mutateStore((db) => {
+  return mutateStore(userId, (db) => {
     const med: Medication = {
       id: crypto.randomUUID(),
       userId,
@@ -282,7 +259,7 @@ export async function toggleMedicationRecord(
   userId: string,
   medId: string
 ): Promise<Medication> {
-  return mutateStore((db) => {
+  return mutateStore(userId, (db) => {
     const med = db.medications.find(
       (m) => m.id === medId && m.userId === userId
     );
@@ -319,7 +296,7 @@ export async function deleteMedicationRecord(
   userId: string,
   medId: string
 ): Promise<void> {
-  return mutateStore((db) => {
+  return mutateStore(userId, (db) => {
     const idx = db.medications.findIndex(
       (m) => m.id === medId && m.userId === userId
     );
@@ -345,7 +322,7 @@ export async function addVitalRecord(
     'id' | 'userId' | 'recordedAt'
   >
 ): Promise<VitalRecord> {
-  return mutateStore((db) => {
+  return mutateStore(userId, (db) => {
     const record: VitalRecord = {
       id: crypto.randomUUID(),
       userId,
@@ -374,7 +351,7 @@ export async function addCheckInRecord(
     'id' | 'userId' | 'createdAt'
   >
 ): Promise<HealthCheckIn> {
-  return mutateStore((db) => {
+  return mutateStore(userId, (db) => {
     const record: HealthCheckIn = {
       id: crypto.randomUUID(),
       userId,
@@ -403,7 +380,7 @@ export async function addMoodRecord(
     'id' | 'userId' | 'createdAt'
   >
 ): Promise<MoodEntry> {
-  return mutateStore((db) => {
+  return mutateStore(userId, (db) => {
     const record: MoodEntry = {
       id: crypto.randomUUID(),
       userId,
@@ -432,7 +409,7 @@ export async function addJournalRecord(
     'id' | 'userId' | 'createdAt'
   >
 ): Promise<JournalEntry> {
-  return mutateStore((db) => {
+  return mutateStore(userId, (db) => {
     const record: JournalEntry = {
       id: crypto.randomUUID(),
       userId,
@@ -461,7 +438,7 @@ export async function addEmergencyContactRecord(
     'id' | 'userId'
   >
 ): Promise<EmergencyContact> {
-  return mutateStore((db) => {
+  return mutateStore(userId, (db) => {
     if (input.isPrimary) {
       db.contacts.forEach((c) => {
         if (c.userId === userId) {
@@ -494,7 +471,7 @@ export async function deleteEmergencyContactRecord(
   userId: string,
   contactId: string
 ): Promise<void> {
-  return mutateStore((db) => {
+  return mutateStore(userId, (db) => {
     const idx = db.contacts.findIndex(
       (c) => c.id === contactId && c.userId === userId
     );
