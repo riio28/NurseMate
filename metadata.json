@@ -1,0 +1,6 @@
+{
+  "name": "NurseMate",
+  "description": "NurseMate — A new dimension of personal care. An intelligent companion for your health, your wellbeing and the people who care about you.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
