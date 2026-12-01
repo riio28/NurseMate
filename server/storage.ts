@@ -107,21 +107,13 @@ export function sanitizeUser(user: StoredUser): UserProfile {
   return safe;
 }
 
-export async function findUserByEmail(
-  email: string
-): Promise<StoredUser | undefined> {
-  const db = await ensureStore();
+export async function findUserByEmail(email: string): Promise<StoredUser | undefined> {
   const normalized = email.trim().toLowerCase();
-
-  return db.users.find((u) => u.email === normalized);
+  return supabaseFindUser(`email=eq.${encodeURIComponent(normalized)}`);
 }
 
-export async function findUserById(
-  id: string
-): Promise<StoredUser | undefined> {
-  const db = await ensureStore();
-
-  return db.users.find((u) => u.id === id);
+export async function findUserById(id: string): Promise<StoredUser | undefined> {
+  return supabaseFindUser(`id=eq.${encodeURIComponent(id)}`);
 }
 
 export async function createUserAccount(input: {
@@ -131,104 +123,53 @@ export async function createUserAccount(input: {
   role: UserRole;
   linkedPatientEmail?: string;
 }): Promise<UserProfile> {
-  return mutateStore((db) => {
-    const normalizedEmail = input.email.trim().toLowerCase();
-
-    if (db.users.some((u) => u.email === normalizedEmail)) {
-      throw new Error('EMAIL_EXISTS');
-    }
-
-    const userId = crypto.randomUUID();
-
-    const newUser: StoredUser = {
-      id: userId,
+  const normalizedEmail = input.email.trim().toLowerCase();
+  const rows = await supabaseRequest<any[]>('users?select=*', {
+    method: 'POST',
+    headers: { Prefer: 'return=representation' },
+    body: JSON.stringify({
       name: input.name.trim(),
       email: normalizedEmail,
-      passwordHash: input.passwordHash,
+      password_hash: input.passwordHash,
       role: input.role,
-      bloodType: '',
-      allergies: '',
-      emergencyNotes: '',
-      linkedPatientEmail: (
-        input.linkedPatientEmail ?? ''
-      ).trim().toLowerCase(),
-      caregiverSharing: false,
-      createdAt: new Date().toISOString(),
-    };
-
-    db.users.push(newUser);
-
-    return sanitizeUser(newUser);
+      linked_patient_email: (input.linkedPatientEmail ?? '').trim().toLowerCase(),
+    }),
   });
-}
-
-export async function updateUserProfile(
+  if (!rows?.[0]) throw new Error('SUPABASE_INSERT_EMPTY');
+  return sanitizeUser(fromSupabaseRow(rows[0]));
+}\n\nexport async function updateUserProfile(
   userId: string,
-  patch: Partial<
-    Pick<
-      UserProfile,
-      | 'name'
-      | 'bloodType'
-      | 'allergies'
-      | 'emergencyNotes'
-      | 'linkedPatientEmail'
-      | 'caregiverSharing'
-    >
-  >
+  patch: Partial<Pick<UserProfile, 'name' | 'bloodType' | 'allergies' | 'emergencyNotes' | 'linkedPatientEmail' | 'caregiverSharing'>>
 ): Promise<UserProfile> {
-  return mutateStore((db) => {
-    const user = db.users.find((u) => u.id === userId);
+  const update: Record<string, unknown> = {};
+  if (typeof patch.name === 'string' && patch.name.trim()) update.name = patch.name.trim();
+  if (typeof patch.bloodType === 'string') update.blood_type = patch.bloodType.trim();
+  if (typeof patch.allergies === 'string') update.allergies = patch.allergies.trim();
+  if (typeof patch.emergencyNotes === 'string') update.emergency_notes = patch.emergencyNotes.trim();
+  if (typeof patch.linkedPatientEmail === 'string') update.linked_patient_email = patch.linkedPatientEmail.trim().toLowerCase();
+  if (typeof patch.caregiverSharing === 'boolean') update.caregiver_sharing = patch.caregiverSharing;
 
-    if (!user) throw new Error('USER_NOT_FOUND');
-
-    if (typeof patch.name === 'string' && patch.name.trim()) {
-      user.name = patch.name.trim();
+  const rows = await supabaseRequest<any[]>(
+    `users?id=eq.${encodeURIComponent(userId)}&select=*`,
+    {
+      method: 'PATCH',
+      headers: { Prefer: 'return=representation' },
+      body: JSON.stringify(update),
     }
-
-    if (typeof patch.bloodType === 'string') {
-      user.bloodType = patch.bloodType.trim();
-    }
-
-    if (typeof patch.allergies === 'string') {
-      user.allergies = patch.allergies.trim();
-    }
-
-    if (typeof patch.emergencyNotes === 'string') {
-      user.emergencyNotes = patch.emergencyNotes.trim();
-    }
-
-    if (typeof patch.linkedPatientEmail === 'string') {
-      user.linkedPatientEmail =
-        patch.linkedPatientEmail.trim().toLowerCase();
-    }
-
-    if (typeof patch.caregiverSharing === 'boolean') {
-      user.caregiverSharing = patch.caregiverSharing;
-    }
-
-    return sanitizeUser(user);
-  });
-}
-
-export async function getWorkspaceForUser(userId: string) {
+  );
+  if (!rows?.[0]) throw new Error('USER_NOT_FOUND');
+  return sanitizeUser(fromSupabaseRow(rows[0]));
+}\n\nexport async function getWorkspaceForUser(userId: string) {
   const db = await ensureStore();
-
-  const user = db.users.find((u) => u.id === userId);
-
+  const user = await findUserById(userId);
   if (!user) throw new Error('USER_NOT_FOUND');
 
   let targetUserId = user.id;
   let linkedPatient: UserProfile | null = null;
 
   if (user.role === 'caregiver' && user.linkedPatientEmail) {
-    const patient = db.users.find(
-      (u) =>
-        u.email === user.linkedPatientEmail &&
-        u.role === 'patient' &&
-        u.caregiverSharing
-    );
-
-    if (patient) {
+    const patient = await findUserByEmail(user.linkedPatientEmail);
+    if (patient && patient.role === 'patient' && patient.caregiverSharing) {
       targetUserId = patient.id;
       linkedPatient = sanitizeUser(patient);
     }
@@ -237,59 +178,15 @@ export async function getWorkspaceForUser(userId: string) {
   return {
     user: sanitizeUser(user),
     linkedPatient,
-
-    medications: db.medications.filter(
-      (m) => m.userId === targetUserId
-    ),
-
-    vitals: db.vitals
-      .filter((v) => v.userId === targetUserId)
-      .sort(
-        (a, b) =>
-          new Date(a.recordedAt).getTime() -
-          new Date(b.recordedAt).getTime()
-      ),
-
-    checkIns: db.checkIns
-      .filter((c) => c.userId === targetUserId)
-      .sort(
-        (a, b) =>
-          new Date(b.createdAt).getTime() -
-          new Date(a.createdAt).getTime()
-      ),
-
-    moods: db.moods
-      .filter((m) => m.userId === targetUserId)
-      .sort(
-        (a, b) =>
-          new Date(b.createdAt).getTime() -
-          new Date(a.createdAt).getTime()
-      ),
-
-    journals: db.journals
-      .filter((j) => j.userId === user.id)
-      .sort(
-        (a, b) =>
-          new Date(b.createdAt).getTime() -
-          new Date(a.createdAt).getTime()
-      ),
-
-    contacts: db.contacts.filter(
-      (c) => c.userId === targetUserId
-    ),
-
-    activities: db.activities
-      .filter((a) => a.userId === targetUserId)
-      .sort(
-        (a, b) =>
-          new Date(b.createdAt).getTime() -
-          new Date(a.createdAt).getTime()
-      )
-      .slice(0, 20),
+    medications: db.medications.filter((m) => m.userId === targetUserId),
+    vitals: db.vitals.filter((v) => v.userId === targetUserId).sort((a,b) => new Date(a.recordedAt).getTime() - new Date(b.recordedAt).getTime()),
+    checkIns: db.checkIns.filter((c) => c.userId === targetUserId).sort((a,b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
+    moods: db.moods.filter((m) => m.userId === targetUserId).sort((a,b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
+    journals: db.journals.filter((j) => j.userId === user.id).sort((a,b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
+    contacts: db.contacts.filter((c) => c.userId === targetUserId),
+    activities: db.activities.filter((a) => a.userId === targetUserId).sort((a,b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).slice(0, 20),
   };
-}
-
-export async function addMedicationRecord(
+}\n\nexport async function addMedicationRecord(
   userId: string,
   input: Omit<
     Medication,
