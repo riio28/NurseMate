@@ -120,8 +120,8 @@ async function runWithModelFallback<T>(
   fallbackMessage: string,
 ): Promise<T> {
   const schedule: Array<{ model: string; delayBeforeMs: number; timeoutMs: number }> = [
-    { model: PRIMARY_NURSE_MODEL, delayBeforeMs: 0, timeoutMs: 8000 },
-    { model: FALLBACK_NURSE_MODEL, delayBeforeMs: 150, timeoutMs: 10000 },
+    { model: PRIMARY_NURSE_MODEL, delayBeforeMs: 0, timeoutMs: 17000 },
+    { model: FALLBACK_NURSE_MODEL, delayBeforeMs: 150, timeoutMs: 17000 },
     { model: FALLBACK_NURSE_MODEL, delayBeforeMs: 500, timeoutMs: 10000 },
   ];
 
