@@ -19,6 +19,57 @@ export interface StoredUser extends UserProfile {
   passwordHash: string;
 }
 
+
+function supabaseConfig() {
+  const url = process.env.SUPABASE_URL?.replace(/\/$/, '');
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) throw new Error('SUPABASE_CONFIG_MISSING');
+  return { url, key };
+}
+
+async function supabaseRequest<T>(resource: string, init: RequestInit = {}): Promise<T> {
+  const { url, key } = supabaseConfig();
+  const response = await fetch(`${url}/rest/v1/${resource}`, {
+    ...init,
+    headers: {
+      apikey: key,
+      Authorization: `Bearer ${key}`,
+      'Content-Type': 'application/json',
+      ...(init.headers ?? {}),
+    },
+  });
+  const body = await response.text();
+  let parsed: any = null;
+  try { parsed = body ? JSON.parse(body) : null; } catch { parsed = body; }
+  if (!response.ok) {
+    if (response.status === 409 || parsed?.code === '23505') throw new Error('EMAIL_EXISTS');
+    console.error('Supabase request failed:', response.status, parsed);
+    throw new Error(parsed?.message || parsed?.error || `SUPABASE_HTTP_${response.status}`);
+  }
+  return parsed as T;
+}
+
+function fromSupabaseRow(row: any): StoredUser {
+  return {
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    passwordHash: row.password_hash,
+    role: row.role as UserRole,
+    bloodType: row.blood_type ?? '',
+    allergies: row.allergies ?? '',
+    emergencyNotes: row.emergency_notes ?? '',
+    linkedPatientEmail: row.linked_patient_email ?? '',
+    caregiverSharing: Boolean(row.caregiver_sharing),
+    createdAt: row.created_at ?? new Date().toISOString(),
+  };
+}
+
+async function supabaseFindUser(filters: string): Promise<StoredUser | undefined> {
+  const rows = await supabaseRequest<any[]>(`users?${filters}&select=*`);
+  return rows[0] ? fromSupabaseRow(rows[0]) : undefined;
+}
+
 interface DatabaseSchema {
   users: StoredUser[];
   medications: Medication[];
@@ -137,7 +188,9 @@ export async function createUserAccount(input: {
   });
   if (!rows?.[0]) throw new Error('SUPABASE_INSERT_EMPTY');
   return sanitizeUser(fromSupabaseRow(rows[0]));
-}\n\nexport async function updateUserProfile(
+}
+
+export async function updateUserProfile(
   userId: string,
   patch: Partial<Pick<UserProfile, 'name' | 'bloodType' | 'allergies' | 'emergencyNotes' | 'linkedPatientEmail' | 'caregiverSharing'>>
 ): Promise<UserProfile> {
@@ -159,7 +212,9 @@ export async function createUserAccount(input: {
   );
   if (!rows?.[0]) throw new Error('USER_NOT_FOUND');
   return sanitizeUser(fromSupabaseRow(rows[0]));
-}\n\nexport async function getWorkspaceForUser(userId: string) {
+}
+
+export async function getWorkspaceForUser(userId: string) {
   const db = await ensureStore();
   const user = await findUserById(userId);
   if (!user) throw new Error('USER_NOT_FOUND');
@@ -186,7 +241,9 @@ export async function createUserAccount(input: {
     contacts: db.contacts.filter((c) => c.userId === targetUserId),
     activities: db.activities.filter((a) => a.userId === targetUserId).sort((a,b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).slice(0, 20),
   };
-}\n\nexport async function addMedicationRecord(
+}
+
+export async function addMedicationRecord(
   userId: string,
   input: Omit<
     Medication,
