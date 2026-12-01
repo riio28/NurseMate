@@ -1,7 +1,7 @@
 import { GoogleGenAI, ThinkingLevel, Type, type Content } from '@google/genai';
 
-const PRIMARY_NURSE_MODEL = 'gemini-4-hydrogen';
-const FALLBACK_NURSE_MODEL = 'gemini-3.1-flash-lite';
+const PRIMARY_NURSE_MODEL = 'gemini-1.5-pro';
+const FALLBACK_NURSE_MODEL = 'gemini-1.5-flash';
 
 function createGeminiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY;
